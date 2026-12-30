@@ -33,8 +33,11 @@ const MAX_CONNECTIONS = 120;
 // Chrome delays new WebSockets by seconds when about 16 or more are connecting
 const MAX_CONNECTING = 5;
 
+const RECONNECT_DELAY = 500;
+
 const bridge = {
   ctrl: null as WebSocket | null,
+  triedAt: 0,
   /** Requests that wait for their turn */
   queue: [] as ConnectRequest[],
   connecting: 0,
@@ -98,6 +101,7 @@ const connectToClient = (clientUrl: string) => {
     // the client asks again for what it still needs
     bridge.queue = [];
     logger.info("client ctrl tunnel closed!");
+    keepConnected(clientUrl);
   };
   ctrl.onmessage = (event) => {
     const { type, data }: BridgeCtrlData = JSON.parse(event.data);
@@ -107,8 +111,23 @@ const connectToClient = (clientUrl: string) => {
 };
 
 const keepConnected = (clientUrl: string) => {
-  if (!bridge.ctrl) connectToClient(clientUrl);
-  setTimeout(() => keepConnected(clientUrl), 500);
+  if (bridge.ctrl || Date.now() - bridge.triedAt < RECONNECT_DELAY) return;
+  bridge.triedAt = Date.now();
+  connectToClient(clientUrl);
+};
+
+/**
+ * Browsers run the timers of a hidden page only once per second, and later once
+ * per minute. So also go by the timers of the workers, and by the page waking up.
+ */
+const watchConnection = (clientUrl: string) => {
+  const check = () => keepConnected(clientUrl);
+  check();
+  setInterval(check, RECONNECT_DELAY);
+  bridge.relays.onTick = check;
+  if (typeof document === "undefined") return;
+  document.addEventListener("visibilitychange", check);
+  document.addEventListener("resume", check);
 };
 
 const updateBridgeMeta = () => {
@@ -132,6 +151,6 @@ export const createBridge = (clientUrl: string): void => {
   }
 
   bridge.relays = new RelayWorkers((window as CustomWindow).createRelayWorker);
-  keepConnected(fixAddress(clientUrl));
+  watchConnection(fixAddress(clientUrl));
   updateBridgeMeta();
 };

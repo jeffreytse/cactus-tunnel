@@ -14,6 +14,7 @@ type Handlers = {
  */
 export class RelayWorkers {
   readonly statics: RelayStatics = { send: 0, recv: 0 };
+  onTick?: () => void;
   private workers: Worker[] = [];
   private jobs = new Map<number, Handlers>();
   private lastId = 0;
@@ -52,6 +53,10 @@ export class RelayWorkers {
   }
 
   private handle(event: WorkerEvent) {
+    if (event.type === "tick") {
+      this.onTick?.();
+      return;
+    }
     if (event.type === "statics") {
       this.statics.send += event.statics.send;
       this.statics.recv += event.statics.recv;

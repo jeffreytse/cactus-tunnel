@@ -46,6 +46,15 @@ describe("relay workers", () => {
     expect(relays.statics).toEqual({ send: 11, recv: 22 });
   });
 
+  test("pass on the ticks of the workers", () => {
+    const relays = create();
+    let ticks = 0;
+    relays.onTick = () => ticks++;
+    relays.start(job);
+    FakeWorker.all[0].emit({ type: "tick" });
+    expect(ticks).toBe(1);
+  });
+
   test("a broken worker makes everything run in the page", async () => {
     const relays = create();
     const running = [relays.start(job), relays.start(job)];

@@ -6,7 +6,9 @@ export type WorkerEvent =
   | { type: "connected"; id: number }
   | { type: "done"; id: number; retry: boolean }
   /** What was relayed since the last time */
-  | { type: "statics"; statics: RelayStatics };
+  | { type: "statics"; statics: RelayStatics }
+  /** Every second, also while the page is hidden */
+  | { type: "tick" };
 
 const post = (event: WorkerEvent) =>
   (globalThis as unknown as Worker).postMessage(event);
@@ -27,3 +29,5 @@ setInterval(() => {
   statics.send = 0;
   statics.recv = 0;
 }, 250);
+
+setInterval(() => post({ type: "tick" }), 1000);
