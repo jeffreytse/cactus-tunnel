@@ -29,6 +29,11 @@
       alt="Tests" />
   </a>
 
+  <a href="https://github.com/jeffreytse/cactus-tunnel/actions/workflows/tests.yml?query=branch%3Amain">
+    <img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjeffreytse%2Fcactus-tunnel%2Fbadges%2Fcoverage.json"
+      alt="Coverage" />
+  </a>
+
   <a href="#-requirements">
     <img src="https://img.shields.io/badge/node-%E2%89%A5%2022-brightgreen?logo=node.js&logoColor=white"
       alt="Node.js 22 or later" />
@@ -37,6 +42,11 @@
   <a href="https://opensource.org/licenses/MIT">
     <img src="https://img.shields.io/badge/License-MIT-brightgreen.svg"
       alt="License: MIT" />
+  </a>
+
+  <a href="#-why-cactus-tunnel">
+    <img src="https://img.shields.io/badge/made%20for-geeks-brightgreen"
+      alt="Made for Geeks" />
   </a>
 
   <a href="https://liberapay.com/jeffreytse">
