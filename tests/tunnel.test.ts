@@ -144,17 +144,21 @@ describe("direct tunnel behavior", () => {
       write();
     });
     const flooded = await startClient(serverPort(), flood.port);
+    const socket = await connect(clientPort(flooded));
     try {
-      const socket = await connect(clientPort(flooded));
       socket.pause();
-      await sleep(1000);
-      const before = sent;
-      await sleep(500);
-      expect(sent).toBeGreaterThan(0);
-      expect(sent).toBe(before);
+      await waitFor(async () => {
+        const before = sent;
+        await sleep(500);
+        return sent > 0 && sent === before;
+      }, "target to be held back");
+      // what the buffers of the system and the tunnel take
+      expect(sent).toBeLessThan(100 * 1024 * 1024);
       socket.destroy();
       await waitFor(() => flood.sockets.size === 0, "target disconnect");
     } finally {
+      // closing the client waits for its connections to be read
+      socket.destroy();
       await stop(flooded);
       await flood.close();
     }
