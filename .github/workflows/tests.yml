@@ -23,14 +23,12 @@ jobs:
       fail-fast: false
       matrix:
         node-version: [22.x, 24.x, 26.x]
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         include:
           - os: ubuntu-latest
             chrome_path: /usr/bin/google-chrome-stable
           - os: windows-latest
             chrome_path: C:\Program Files\Google\Chrome\Application\chrome.exe
-          - os: macos-latest
-            chrome_path: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
 
     steps:
       - uses: actions/checkout@v3
@@ -57,13 +55,53 @@ jobs:
           name: coverage-summary
           path: coverage/coverage-summary.json
 
-  # Publishes the line coverage of main to the "badges" branch, where the
-  # README badge reads it. It is a separate job so that the dependencies
-  # installed for the tests never run with write access.
+  # macOS runners are scarce, and a job can wait 10 minutes for one, while the
+  # tests take under a minute: test every version of Node.js in a single job.
+  test-macos:
+    name: Test on macos-latest
+    runs-on: macos-latest
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+      PUPPETEER_EXECUTABLE_PATH: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+    steps:
+      - uses: actions/checkout@v3
+      - name: Use Node.js 22.x
+        uses: actions/setup-node@v3
+        with:
+          cache: "npm"
+          node-version: 22.x
+      - name: npm install
+        id: install
+        run: npm ci
+      - name: Test on node 22.x
+        run: npm run test:coverage
+      - name: npm run lint
+        run: npm run lint
+      # A failure on one version doesn't hide the results of the next ones
+      - name: Use Node.js 24.x
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        uses: actions/setup-node@v3
+        with:
+          node-version: 24.x
+      - name: Test on node 24.x
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:coverage
+      - name: Use Node.js 26.x
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        uses: actions/setup-node@v3
+        with:
+          node-version: 26.x
+      - name: Test on node 26.x
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:coverage
+
+  # Publishes the line coverage of develop, the default branch, to the
+  # "badges" branch, where the README badge reads it. It is a separate job so
+  # that the dependencies installed for the tests never run with write access.
   badge:
     name: Publish coverage badge
     needs: test
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
