@@ -28,11 +28,11 @@ import {
 
 jest.setTimeout(60000);
 
-// Chrome relays in workers with WebSocketStream. Other browsers lack the latter.
+// The page relays by itself where it can't have workers.
 describe.each([
-  ["with workers and WebSocketStream", true],
-  ["without workers and WebSocketStream", false],
-])("bridge page in a real browser %s", (_, isModern) => {
+  ["with workers", true],
+  ["without workers", false],
+])("bridge page in a real browser %s", (_, hasWorkers) => {
   let target: TcpTarget;
   let server: Server;
   let client: Client;
@@ -63,11 +63,9 @@ describe.each([
       args: process.env.CI ? ["--no-sandbox", "--disable-setuid-sandbox"] : [],
     });
     page = await browser.newPage();
-    if (!isModern) {
+    if (!hasWorkers) {
       await page.evaluateOnNewDocument(() => {
-        const scope = globalThis as Record<string, unknown>;
-        delete scope.WebSocketStream;
-        delete scope.Worker;
+        delete (globalThis as { Worker?: unknown }).Worker;
       });
     }
     page.on("pageerror", (err) => pageErrors.push(err));
@@ -83,9 +81,6 @@ describe.each([
 
   test("shows the version", async () => {
     expect(await text(".version-badge")).toBe(`v${pkg.version}`);
-    expect(await page.evaluate(() => "WebSocketStream" in window)).toBe(
-      isModern
-    );
   });
 
   test("relays binary data and shows live metrics", async () => {
@@ -102,7 +97,7 @@ describe.each([
   });
 
   test("relays in workers where it can", () => {
-    expect(page.workers().length > 0).toBe(isModern);
+    expect(page.workers().length > 0).toBe(hasWorkers);
   });
 
   test("serves another connection after the first one ended", async () => {
