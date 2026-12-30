@@ -34,8 +34,8 @@ jobs:
         run: npm ci
         env:
           PUPPETEER_SKIP_DOWNLOAD: "true"
-      - name: npm test
-        run: npm test
+      - name: npm run test:coverage
+        run: npm run test:coverage
         env:
           PUPPETEER_EXECUTABLE_PATH: ${{ matrix.chrome_path }}
       - name: npm run lint
