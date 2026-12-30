@@ -28,7 +28,11 @@ import {
 
 jest.setTimeout(60000);
 
-describe("bridge page in a real browser", () => {
+// Chrome relays in workers with WebSocketStream. Other browsers lack the latter.
+describe.each([
+  ["with workers and WebSocketStream", true],
+  ["without workers and WebSocketStream", false],
+])("bridge page in a real browser %s", (_, isModern) => {
   let target: TcpTarget;
   let server: Server;
   let client: Client;
@@ -59,6 +63,13 @@ describe("bridge page in a real browser", () => {
       args: process.env.CI ? ["--no-sandbox", "--disable-setuid-sandbox"] : [],
     });
     page = await browser.newPage();
+    if (!isModern) {
+      await page.evaluateOnNewDocument(() => {
+        const scope = globalThis as Record<string, unknown>;
+        delete scope.WebSocketStream;
+        delete scope.Worker;
+      });
+    }
     page.on("pageerror", (err) => pageErrors.push(err));
     await page.goto(`http://127.0.0.1:${bridgePort(client)}`);
   });
@@ -73,7 +84,7 @@ describe("bridge page in a real browser", () => {
   test("shows the version", async () => {
     expect(await text(".version-badge")).toBe(`v${pkg.version}`);
     expect(await page.evaluate(() => "WebSocketStream" in window)).toBe(
-      hasSocketStream
+      isModern
     );
   });
 
@@ -88,6 +99,10 @@ describe("bridge page in a real browser", () => {
     await waitForText(".tunnel-recv .value", "1 MB");
     expect(await text("#conn-uptime")).toMatch(/^\d\d:\d\d$/);
     socket.destroy();
+  });
+
+  test("relays in workers where it can", () => {
+    expect(page.workers().length > 0).toBe(isModern);
   });
 
   test("serves another connection after the first one ended", async () => {

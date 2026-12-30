@@ -1,4 +1,5 @@
-import { openSocketStream, SocketStream } from "./socket-stream";
+import { RelayStatics } from "./relay";
+import { RelayWorkers } from "./relay-workers";
 import { fixAddress } from "./utils";
 
 const logger = {
@@ -15,14 +16,17 @@ export type BridgeCtrlData = {
 type ConnectRequest = { id: string; connStr: string };
 
 type BridgeStatus = "disconnected" | "waiting" | "connected";
-type DataStatics = { send: number; recv: number };
 
 type BridgeData = {
   status: BridgeStatus;
-  statics: DataStatics;
+  statics: RelayStatics;
 };
 
-export type CustomWindow = typeof window & { bridgeMeta: BridgeData };
+export type CustomWindow = typeof window & {
+  bridgeMeta: BridgeData;
+  /** Set by the page, as only its bundler knows where the worker is */
+  createRelayWorker?: () => Worker;
+};
 
 // Chrome allows 255 WebSockets in total, and a connection takes two
 const MAX_CONNECTIONS = 120;
@@ -35,7 +39,7 @@ const bridge = {
   queue: [] as ConnectRequest[],
   connecting: 0,
   connections: 0,
-  statics: { send: 0, recv: 0 } as DataStatics,
+  relays: new RelayWorkers(),
 };
 
 const getStatus = (): BridgeStatus => {
@@ -43,55 +47,27 @@ const getStatus = (): BridgeStatus => {
   return bridge.connections > 0 ? "connected" : "waiting";
 };
 
-const count = (name: keyof DataStatics) =>
-  new TransformStream<ArrayBuffer, ArrayBuffer>({
-    transform: (chunk, controller) => {
-      bridge.statics[name] += chunk.byteLength;
-      controller.enqueue(chunk);
-    },
-  });
-
-// Every connection has its own pair of sockets, so that they can't mix, and a
-// slow one doesn't hold up the others.
+// Every request has its own pair of sockets, so that they can't mix
 const relay = async (clientUrl: string, request: ConnectRequest) => {
   logger.info(`connecting to ${request.connStr}...`);
   bridge.connections++;
   bridge.connecting++;
-  const client = openSocketStream(`${clientUrl}/data?id=${request.id}`);
-  let server: SocketStream | undefined;
-  try {
-    let streams;
-    try {
-      server = openSocketStream(request.connStr);
-      streams = await Promise.all([client.opened, server.opened]);
-    } finally {
-      bridge.connecting--;
-      startNext(clientUrl);
-    }
-    const [local, remote] = streams;
-    // Closing one direction closes the socket it writes to, which ends the
-    // other. Don't cancel the source: that would drop what is still being sent.
-    const options = { preventCancel: true };
-    await Promise.allSettled([
-      local.readable.pipeThrough(count("recv")).pipeTo(remote.writable, options),
-      remote.readable.pipeThrough(count("send")).pipeTo(local.writable, options),
-    ]);
-    logger.info("tunnel closed!");
-  } catch {
-    logger.error("tunnel connection failed!");
-  } finally {
-    server?.close();
-    // The client learns that the connection ended by this socket closing, so
-    // let it open first if the tunnel server failed sooner.
-    client.opened.then(
-      () => client.close(),
-      // The client still waits: try again, e.g. when other tabs use up the
-      // sockets. A client that is gone also closes the ctrl tunnel.
-      () => setTimeout(() => enqueue(clientUrl, request), 500)
-    );
-    bridge.connections--;
-    startNext(clientUrl);
-  }
+  const { connected, done } = bridge.relays.start({
+    dataUrl: `${clientUrl}/data?id=${request.id}`,
+    connStr: request.connStr,
+  });
+
+  await connected;
+  bridge.connecting--;
+  startNext(clientUrl);
+
+  const { retry } = await done;
+  bridge.connections--;
+  startNext(clientUrl);
+  logger.info("tunnel closed!");
+  // The client still waits: try again, e.g. when other tabs use up the
+  // sockets. A client that is gone also closes the ctrl tunnel.
+  if (retry) setTimeout(() => enqueue(clientUrl, request), 500);
 };
 
 const startNext = (clientUrl: string) => {
@@ -138,12 +114,12 @@ const keepConnected = (clientUrl: string) => {
 const updateBridgeMeta = () => {
   const bridgeMeta: BridgeData = {
     status: getStatus(),
-    statics: { ...bridge.statics },
+    statics: { ...bridge.relays.statics },
   };
   (window as CustomWindow).bridgeMeta = bridgeMeta;
   setInterval(() => {
     bridgeMeta.status = getStatus();
-    Object.assign(bridgeMeta.statics, bridge.statics);
+    Object.assign(bridgeMeta.statics, bridge.relays.statics);
   }, 500);
 };
 
@@ -155,6 +131,7 @@ export const createBridge = (clientUrl: string): void => {
     return;
   }
 
+  bridge.relays = new RelayWorkers((window as CustomWindow).createRelayWorker);
   keepConnected(fixAddress(clientUrl));
   updateBridgeMeta();
 };

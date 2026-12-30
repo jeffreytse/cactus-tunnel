@@ -163,8 +163,8 @@ cactus-tunnel client -b ws://<your-tunnel-server>:7800 <your-target>:<port>
 ```
 
 The bridge page opens in your browser. Keep it open, as it relays the traffic.
-It serves up to 120 connections at once, and further ones wait for their turn.
-A slow receiver can use up the memory of the page during large downloads.
+Update the server along with the client: with one of version 0.4.0 or older, at
+most 120 connections work at once, and opening them takes longer.
 
 **3.** Connect to `localhost:7700` as if it was your target.
 
