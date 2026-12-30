@@ -51,6 +51,8 @@ class Server {
     const remoteIP = req.headers["x-forwarded-for"] || req.socket.remoteAddress;
     this.logger.info(`client request from: ${remoteIP}`);
 
+    ws.on("error", (err: Error) => this.logger.error(err.message));
+
     const tunnelInfo = parseConnStr(req.url);
 
     if (!tunnelInfo) {
