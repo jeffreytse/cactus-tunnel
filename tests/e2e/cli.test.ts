@@ -111,8 +111,7 @@ describe("command line", () => {
       return { child, localPort, bridgePort };
     };
 
-    // Known bug: ctrl messages are parsed without error handling.
-    test.failing("survives a malformed ctrl message", async () => {
+    test("survives a malformed ctrl message", async () => {
       const { child, bridgePort } = await startBridge();
       const ws = new WebSocket(`ws://${HOST}:${bridgePort}/ctrl`);
       ws.on("error", () => undefined);
@@ -122,8 +121,7 @@ describe("command line", () => {
       expect(child.exitCode).toBeNull();
     });
 
-    // Known bug: no error handler on the socket until the bridge is ready.
-    test.failing("survives a connection reset while waiting", async () => {
+    test("survives a connection reset while waiting", async () => {
       const { child, localPort } = await startBridge();
       const socket = await connect(localPort);
       await sleep(200);
