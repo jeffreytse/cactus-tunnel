@@ -251,6 +251,18 @@ Build and run tests:
 npm test
 ```
 
+Run only a part of the tests, or all of them with a coverage report (written to
+`coverage/`):
+
+```sh
+npm run test:unit      # everything except tests/e2e
+npm run test:e2e       # real CLI processes and a real browser
+npm run test:coverage
+```
+
+Tests marked `test.failing` document known bugs. Once a bug is fixed its test
+starts to fail: change it to a regular `test`.
+
 Run the CLI from the built output:
 
 ```sh
