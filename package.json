@@ -81,10 +81,10 @@
   },
   "dependencies": {
     "commander": "^9.5.0",
-    "express": "^4.22.2",
+    "express": "^4.22.3",
     "open": "^8.4.2",
     "winston": "^3.19.0",
-    "ws": "^8.20.1"
+    "ws": "^8.23.4"
   },
   "optionalDependencies": {
     "bufferutil": "^4.3.0"
