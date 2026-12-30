@@ -64,6 +64,18 @@ describe("client side of the bridge", () => {
       )
     );
 
+  /** Connects a bridge to a server that can't multiplex. */
+  const openCtrl = async (origin?: string) => {
+    const ctrl = new WebSocket(`ws://127.0.0.1:${bridgePort(client)}/ctrl`, {
+      origin,
+    });
+    sockets.push(ctrl);
+    const { id, connStr } = await nextRequest(ctrl);
+    expect(connStr).toBe("ws://127.0.0.1:1/tunnel?mux=1");
+    (await openWs(`/data?id=${id}`)).close();
+    return ctrl;
+  };
+
   const closed = (ws: WebSocket) =>
     new Promise((resolve) => ws.once("close", resolve));
 
@@ -90,10 +102,9 @@ describe("client side of the bridge", () => {
     // connect before any bridge exists
     const local = await connect(clientPort(client));
     local.write("to bridge");
-    await waitFor(() => client.meta.bridge.pending.size === 1, "connection");
+    await waitFor(() => client.meta.clients.length === 1, "connection");
 
-    const ctrl = new WebSocket(`ws://127.0.0.1:${bridgePort(client)}/ctrl`);
-    sockets.push(ctrl);
+    const ctrl = await openCtrl();
     const { id, connStr } = await nextRequest(ctrl);
     expect(connStr).toBe("ws://127.0.0.1:1/tunnel?target=127.0.0.1%3A1");
 
@@ -110,7 +121,8 @@ describe("client side of the bridge", () => {
   });
 
   test("gives every connection its own data tunnel", async () => {
-    const ctrl = await openWs("/ctrl");
+    const ctrl = await openCtrl();
+    await sleep(100);
     const open = async (path: string) => {
       const request = nextRequest(ctrl);
       const local = await connect(clientPort(client));
@@ -136,7 +148,8 @@ describe("client side of the bridge", () => {
   });
 
   test("refuses data tunnels it did not ask for", async () => {
-    const ctrl = await openWs("/ctrl");
+    const ctrl = await openCtrl();
+    await sleep(100);
     const request = nextRequest(ctrl);
     const local = await connect(clientPort(client));
     const { id } = await request;
@@ -149,15 +162,17 @@ describe("client side of the bridge", () => {
     local.destroy();
   });
 
-  test("forgets a connection that ends before the bridge arrives", async () => {
+  test("does not request a tunnel for a connection that is gone", async () => {
     const local = await connect(clientPort(client));
-    await waitFor(() => client.meta.bridge.pending.size === 1, "connection");
+    await waitFor(() => client.meta.clients.length === 1, "connection");
     local.resetAndDestroy();
-    await waitFor(() => client.meta.bridge.pending.size === 0, "cleanup");
+    await waitFor(() => client.meta.clients.length === 0, "cleanup");
+    await openCtrl();
+    await sleep(100);
+    expect(client.meta.bridge.pending.size).toBe(0);
   });
 
-  // Known bug: http.Server#close waits for the upgraded sockets forever.
-  test.failing("close() completes while a bridge is connected", async () => {
+  test("close() completes while a bridge is connected", async () => {
     const temporary = client;
     await openWs("/ctrl");
     const result = await Promise.race([

@@ -1,0 +1,70 @@
+import { openSocketStream, SocketStream } from "./socket-stream";
+
+/** What to connect: the data tunnel of the client, and the tunnel server. */
+export type RelayJob = { dataUrl: string; connStr: string };
+
+export type RelayStatics = { send: number; recv: number };
+
+export type Relay = {
+  /** Settles once connecting succeeded or failed */
+  connected: Promise<void>;
+  /** Tells if the client never noticed, so that it has to be tried again */
+  done: Promise<{ retry: boolean }>;
+};
+
+const count = (statics: RelayStatics, name: keyof RelayStatics) =>
+  new TransformStream<ArrayBuffer, ArrayBuffer>({
+    transform: (chunk, controller) => {
+      statics[name] += chunk.byteLength;
+      controller.enqueue(chunk);
+    },
+  });
+
+/** Relay between two WebSockets. Runs in a worker, or in the page. */
+export const startRelay = (job: RelayJob, statics: RelayStatics): Relay => {
+  const client = openSocketStream(job.dataUrl);
+  let server: SocketStream | undefined;
+
+  const connect = async () => {
+    server = openSocketStream(job.connStr);
+    return Promise.all([client.opened, server.opened]);
+  };
+  const streams = connect();
+
+  const run = async () => {
+    try {
+      const [local, remote] = await streams;
+      // Closing one direction closes the socket it writes to, which ends the
+      // other. Don't cancel the source: that drops what is still being sent.
+      const options = { preventCancel: true };
+      await Promise.allSettled([
+        local.readable
+          .pipeThrough(count(statics, "recv"))
+          .pipeTo(remote.writable, options),
+        remote.readable
+          .pipeThrough(count(statics, "send"))
+          .pipeTo(local.writable, options),
+      ]);
+    } catch {
+      // the client finds out below
+    }
+    server?.close();
+    // The client learns that the connection ended by this socket closing, so
+    // let it open first if the tunnel server failed sooner.
+    try {
+      await client.opened;
+      client.close();
+      return { retry: false };
+    } catch {
+      return { retry: true };
+    }
+  };
+
+  return {
+    connected: streams.then(
+      () => undefined,
+      () => undefined
+    ),
+    done: run(),
+  };
+};

@@ -7,11 +7,11 @@ import {
   test,
 } from "@jest/globals";
 import { randomBytes } from "crypto";
+import { Socket } from "net";
 import puppeteer, { Browser, Page } from "puppeteer";
 import pkg from "../../package.json";
 import Client from "../../src/client";
 import Server from "../../src/server";
-import { sleep } from "../../src/utils";
 import {
   bridgePort,
   clientPort,
@@ -28,7 +28,11 @@ import {
 
 jest.setTimeout(60000);
 
-describe("bridge page in a real browser", () => {
+// The page relays by itself where it can't have workers.
+describe.each([
+  ["with workers", true],
+  ["without workers", false],
+])("bridge page in a real browser %s", (_, hasWorkers) => {
   let target: TcpTarget;
   let server: Server;
   let client: Client;
@@ -59,6 +63,11 @@ describe("bridge page in a real browser", () => {
       args: process.env.CI ? ["--no-sandbox", "--disable-setuid-sandbox"] : [],
     });
     page = await browser.newPage();
+    if (!hasWorkers) {
+      await page.evaluateOnNewDocument(() => {
+        delete (globalThis as { Worker?: unknown }).Worker;
+      });
+    }
     page.on("pageerror", (err) => pageErrors.push(err));
     await page.goto(`http://127.0.0.1:${bridgePort(client)}`);
   });
@@ -70,10 +79,8 @@ describe("bridge page in a real browser", () => {
     await stop(server);
   });
 
-  test("shows the version and waits for connections", async () => {
+  test("shows the version", async () => {
     expect(await text(".version-badge")).toBe(`v${pkg.version}`);
-    await waitForText(".tunnel-status .value", "waiting");
-    expect(await text("#conn-uptime")).toBe("—");
   });
 
   test("relays binary data and shows live metrics", async () => {
@@ -87,6 +94,10 @@ describe("bridge page in a real browser", () => {
     await waitForText(".tunnel-recv .value", "1 MB");
     expect(await text("#conn-uptime")).toMatch(/^\d\d:\d\d$/);
     socket.destroy();
+  });
+
+  test("relays in workers where it can", () => {
+    expect(page.workers().length > 0).toBe(hasWorkers);
   });
 
   test("serves another connection after the first one ended", async () => {
@@ -110,22 +121,19 @@ describe("bridge page in a real browser", () => {
     expect(results).toEqual(payloads.map(() => true));
   });
 
-  test("makes connections wait when the browser is out of sockets", async () => {
-    const open = async () => {
-      const socket = await connect(clientPort(client));
-      await roundTrip(socket, Buffer.from("ping"));
-      return socket;
-    };
-    const first = await Promise.all(Array.from({ length: 120 }, open));
-    let served = false;
-    const extra = open().then((socket) => {
-      served = true;
-      return socket;
-    });
-    await sleep(500);
-    expect(served).toBe(false);
-    first.forEach((socket) => socket.destroy());
-    (await extra).destroy();
+  test("carries more connections than the browser has sockets", async () => {
+    const sockets: Socket[] = [];
+    while (sockets.length < 400) {
+      const batch = Array.from({ length: 50 }, async () => {
+        const socket = await connect(clientPort(client));
+        await roundTrip(socket, Buffer.from("ping"));
+        return socket;
+      });
+      sockets.push(...(await Promise.all(batch)));
+    }
+    expect(target.sockets.size).toBe(400);
+    sockets.forEach((socket) => socket.destroy());
+    await waitFor(() => target.sockets.size === 0, "target disconnects");
   });
 
   test("delivers everything when the target hangs up", async () => {
