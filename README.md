@@ -1,27 +1,37 @@
 <div align="center">
-  <br>
-
   <a href="https://github.com/jeffreytse/cactus-tunnel">
     <img alt="cactus-tunnel logo" src="https://user-images.githubusercontent.com/9413601/206916652-0e9fca67-841d-4805-8360-f066eee93950.png" width="260">
   </a>
+  <p> 🌵 A charming TCP tunnel over WebSocket and Browser.  </p>
 
-  <h1>Cactus Tunnel</h1>
+  <br> <h1>🌵 Cactus Tunnel 🌵</h1>
 
 </div>
 
 <h4 align="center">
-  🌵 A charming TCP tunnel over WebSocket and Browser.
+  A <a href="https://nodejs.org/" target="_blank"><code>Node.js</code></a> tunnel for extremely restricted environments.
 </h4>
 
 <p align="center">
-  <a href="https://github.com/jeffreytse/cactus-tunnel/actions/workflows/tests.yml">
-    <img src="https://github.com/jeffreytse/cactus-tunnel/actions/workflows/tests.yml/badge.svg"
-      alt="build" />
+
+  <a href="https://github.com/sponsors/jeffreytse">
+    <img src="https://img.shields.io/static/v1?label=sponsor&message=%E2%9D%A4&logo=GitHub&link=&color=greygreen"
+      alt="Donate (GitHub Sponsor)" />
   </a>
 
-  <a href="https://badge.fury.io/js/cactus-tunnel">
-    <img src="https://badge.fury.io/js/cactus-tunnel.svg"
+  <a href="https://www.npmjs.com/package/cactus-tunnel">
+    <img src="https://img.shields.io/npm/v/cactus-tunnel?color=brightgreen&logo=npm"
       alt="NPM Version" />
+  </a>
+
+  <a href="https://github.com/jeffreytse/cactus-tunnel/actions/workflows/tests.yml?query=branch%3Amain">
+    <img src="https://img.shields.io/github/actions/workflow/status/jeffreytse/cactus-tunnel/tests.yml?branch=main&label=tests"
+      alt="Tests" />
+  </a>
+
+  <a href="#-requirements">
+    <img src="https://img.shields.io/badge/node-%E2%89%A5%2022-brightgreen?logo=node.js&logoColor=white"
+      alt="Node.js 22 or later" />
   </a>
 
   <a href="https://opensource.org/licenses/MIT">
@@ -40,146 +50,195 @@
   </a>
 
   <a href="https://ko-fi.com/jeffreytse">
-  <img height="20" src="https://www.ko-fi.com/img/githubbutton_sm.svg"
-  alt="Donate (Ko-fi)" />
+    <img height="20" src="https://ko-fi.com/img/githubbutton_sm.svg"
+      alt="Donate (Ko-fi)" />
   </a>
+
 </p>
+
+<div align="center">
+  <h4>
+    <a href="#-why-cactus-tunnel">Why</a> |
+    <a href="#-features">Features</a> |
+    <a href="#%EF%B8%8F-installation">Install</a> |
+    <a href="#-usage">Usage</a> |
+    <a href="docs/manual.md">Manual</a> |
+    <a href="#-credits">Credits</a> |
+    <a href="#-license">License</a>
+  </h4>
+</div>
 
 <div align="center">
   <sub>Built with ❤︎ by
   <a href="https://jeffreytse.net">jeffreytse</a> and
-  <a href="https://github.com/jeffreytse/cactus-tunnel/graphs/contributors">contributors </a>
+  <a href="https://github.com/jeffreytse/cactus-tunnel/graphs/contributors">contributors</a>
   </sub>
 </div>
-
 <br>
 
-_Cactus Tunnel_ is a TCP tunnel tool over WebSocket and Browser. It can help
-you open a TCP tunnel to another side of the world through the browser in an
-extremely restricted environment, just like a cactus under the scorching sun
-absorbing nutrients in the endless desert. **If you are a thirsty geek focused
-on finding new hydration, don't miss it.**
+<img alt="Bridge Mode Web UI" src="docs/bridge-mode-webui.png" width="100%" />
 
-<p align="center">
-Like this charming tool? Give it a star or sponsor me!<br>
-I will respect your crucial support and say THANK YOU!
-</p>
+## 🤔 Why Cactus Tunnel?
+
+Maybe you have been in an extremely restricted environment, where the
+terminal can't reach the outside world, SSH is blocked, and the browser is
+the only thing that still works.
+
+_Cactus Tunnel_ turns that browser into your way out. It opens a TCP tunnel to
+another side of the world through a web page, just like a cactus under the
+scorching sun absorbing nutrients in the endless desert.
+
+> If you are a thirsty geek focused on finding new hydration, don't miss it.
+
+Like this charming tool? Give it a star or sponsor me! I will respect your
+crucial support and say THANK YOU!
+
+## ✨ Features
+
+- 🌐 Tunnel any TCP service (SSH, HTTP, databases, etc.) over WebSocket.
+- 🌉 Bridge mode, which relays the traffic through your browser.
+- 🚀 Direct mode, when the client can reach the tunnel server by itself.
+- 📊 Live dashboard with status, uptime, transferred bytes and speed chart.
+- 🌗 Dark, light and system themes for the dashboard.
+- 🔁 The bridge page reconnects to the client automatically.
+- 🧦 Works with SSH as a SOCKS5 proxy.
+- ⚙️  Configurable with command line options or environment variables.
+- 📦 Usable as a command line tool or as a Node.js package.
+
+## 🧭 How It Works
 
 <p align="center">
   <img src="https://user-images.githubusercontent.com/9413601/207098540-229261d7-7055-4578-9d27-792269a7b2b6.png" alt="Tunnel Structure" width="100%"/>
 </p>
 
-## Bridge Mode Web UI
+There are two modes. The only difference is who connects to the tunnel server:
 
-In bridge mode, cactus-tunnel opens a live dashboard in your browser that acts
-as the WebSocket relay and displays real-time transfer metrics.
+| Mode | Path of your data |
+| --- | --- |
+| Direct | local app → client → tunnel server → target |
+| Bridge (`-b`) | local app → client → **browser** → tunnel server → target |
 
-<p align="center">
-  <img src="docs/bridge-mode-webui.png" alt="Bridge Mode Web UI" width="100%"/>
-</p>
+## 💼 Requirements
 
-## Requirements
+Node.js: >= 22
 
-- Node.js >= 22
+Bridge mode also needs a browser with WebSocket support.
 
-## Installation
+## 🛠️ Installation
 
-Install from [npm](https://www.npmjs.com/package/cactus-tunnel):
+#### Using [npm](https://www.npmjs.com/package/cactus-tunnel)
 
-```sh
+```shell
 npm install -g cactus-tunnel
 ```
 
-## Usage
+#### Without installing
 
-```sh
-cactus-tunnel help
+```shell
+npx cactus-tunnel help
 ```
 
-```
-Usage: cactus-tunnel [options] [command]
+## 📚 Usage
 
-TCP tunnel over websocket and browser
+**1.** Start the tunnel server on a machine that can reach your target:
 
-Options:
-  -V, --version                       output the version number
-  -h, --help                          display help for command
-
-Commands:
-  client [options] <server> <target>  runs cactus-tunnel in client mode
-  server [options]                    runs cactus-tunnel in server mode
-  help [command]                      display help for command
-```
-
-For the full CLI reference including all flags, defaults, and environment
-variables, see [docs/manual.md](docs/manual.md).
-
-### Tunnel Server
-
-```sh
+```shell
 cactus-tunnel server
 ```
 
-Listens on `0.0.0.0:7800` by default.
+**2.** Start the tunnel client on your machine, in bridge mode:
 
-```sh
-$ cactus-tunnel help server
-
-Usage: cactus-tunnel server [options]
-
-runs cactus-tunnel in server mode
-
-Options:
-  -p, --port <port>         tunnel server listening port (default: 7800)
-  -h, --hostname <address>  tunnel server listening hostname (default: "0.0.0.0")
-  -v, --verbose             enable verbose output
-  --help                    display help for command
+```shell
+cactus-tunnel client -b ws://<your-tunnel-server>:7800 <your-target>:<port>
 ```
 
-### Tunnel Client
+The bridge page opens in your browser. Keep it open, as it relays the traffic.
 
-```sh
-$ cactus-tunnel help client
+**3.** Connect to `localhost:7700` as if it was your target.
 
-Usage: cactus-tunnel client [options] <server> <target>
+Leave out `-b` to use direct mode. Use `cactus-tunnel help [command]` to show
+the help, and see the [manual](docs/manual.md) for the full reference.
 
-runs cactus-tunnel in client mode
+> [!WARNING]
+> The tunnel server has no authentication: anyone who can reach it can open
+> connections to any target through it. Likewise, anyone who can reach the
+> bridge port of the client can act as the bridge. Restrict who can access
+> both ports, for example with a firewall.
 
-Arguments:
-  server                            tunnel server url, empty is bridge mode, e.g.
-                                    ws://your-tunnel-server:7800
-  target                            tunnel target url, e.g. your-linux-ssh-server:22
+### Tunnel server
 
-Options:
-  -p, --port <port>                 tunnel client listening port (default: 7700)
-  -h, --hostname <address>          tunnel client listening hostname (default: "127.0.0.1")
-  -b, --bridge-mode                 enable tunnel bridge mode
-  -nb, --no-browser                 disable auto open browser when in bridge mode
-  -bp, --bridge-port <port>         tunnel bridge listening port (default: 7900)
-  -bh, --bridge-hostname <address>  tunnel bridge listening hostname (default: "0.0.0.0")
-  -v, --verbose                     enable verbose output
-  --help                            display help for command
+```shell
+cactus-tunnel server [options]
 ```
 
-### Request External API Services
+| Option | Default | Description |
+| --- | --- | --- |
+| `-p, --port <port>` | `7800` | Listening port |
+| `-h, --hostname <address>` | `0.0.0.0` | Listening hostname |
+| `-v, --verbose` | off | Enable verbose output |
 
-Start a tunnel client in bridge mode:
+### Tunnel client
 
-```sh
+```shell
+cactus-tunnel client [options] <server> <target>
+```
+
+- `<server>` : Tunnel server URL, e.g. `ws://your-tunnel-server:7800`
+- `<target>` : Tunnel target, e.g. `your-linux-ssh-server:22`
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `-p, --port <port>` | `7700` | Listening port |
+| `-h, --hostname <address>` | `127.0.0.1` | Listening hostname |
+| `-b, --bridge-mode` | off | Relay the traffic through the browser |
+| `-nb, --no-browser` | off | Don't open the browser automatically |
+| `-bp, --bridge-port <port>` | `7900` | Bridge page listening port |
+| `-bh, --bridge-hostname <address>` | `0.0.0.0` | Bridge page listening hostname |
+| `-v, --verbose` | off | Enable verbose output |
+
+### Environment variables
+
+They change the defaults above, and the command line options override them:
+
+| Component | Port | Hostname |
+| --- | --- | --- |
+| Client | `CT_CLIENT_PORT` | `CT_CLIENT_HOSTNAME` |
+| Server | `CT_SERVER_PORT` | `CT_SERVER_HOSTNAME` |
+| Bridge | `CT_BRIDGE_PORT` | `CT_BRIDGE_HOSTNAME` |
+
+## 💡 Examples
+
+### SSH SOCKS5 proxy
+
+Start a tunnel client to your SSH server:
+
+```shell
+cactus-tunnel client -b ws://<your-tunnel-server>:7800 <your-ssh-server>:22
+```
+
+Open an SSH SOCKS5 proxy through the tunnel:
+
+```shell
+ssh -p 7700 -D 3128 -C -N <your-username>@localhost
+```
+
+- `-D 3128` : Open a SOCKS5 proxy on local port `3128`
+- `-C`      : Compress the data to save bandwidth
+- `-N`      : Don't execute remote commands, just forward ports
+
+Then configure your system or browser to use `localhost:3128` as a SOCKS5 proxy.
+
+### Request an external API
+
+Start a tunnel client to the [IP API lookup service](https://ip-api.com/):
+
+```shell
 cactus-tunnel client -b ws://<your-tunnel-server>:7800 ip-api.com:80
 ```
 
-This starts a local server at `localhost:7700`, opens the bridge UI in the
-browser, and tunnels traffic to `ip-api.com:80` via the tunnel server.
+Then request it through the tunnel:
 
-```sh
-curl http://localhost:7700/json/8.8.8.8
-```
-
-When you connect to port `7700`, it auto-connects through the tunnel server
-to `ip-api.com:80`. Response from the [IP API lookup service](https://ip-api.com/):
-
-```sh
+```shell
 $ curl http://localhost:7700/json/8.8.8.8 | jq
 {
   "status": "success",
@@ -199,96 +258,63 @@ $ curl http://localhost:7700/json/8.8.8.8 | jq
 }
 ```
 
-### SSH SOCKS5 Proxy
-
-Start a tunnel client in bridge mode:
-
-```sh
-cactus-tunnel client -b ws://<your-tunnel-server>:7800 <your-ssh-server>:22
-```
-
-Open an SSH SOCKS5 proxy through the tunnel:
-
-```sh
-ssh -p 7700 -D 3128 -C -N <your-username>@localhost
-```
-
-- `-D 3128`: open a SOCKS5 proxy on local port `3128`
-- `-C`: compress data in the tunnel, save bandwidth
-- `-N`: do not execute remote commands, useful for just forwarding ports
-
-Configure your system or browser to use `localhost:3128` as a SOCKS5 proxy.
-
-### Import the Package
+### Use as a package
 
 ```js
-import cactusTunnel from "cactus-tunnel";
+const { default: cactusTunnel } = require("cactus-tunnel");
 
 const server = new cactusTunnel.Server({
-  listen: {
-    port: 7800,
-    hostname: "0.0.0.0",
-  },
-  logger: {
-    silent: false,
-  },
+  listen: { port: 7800, hostname: "0.0.0.0" },
+  logger: { silent: false },
+  callback: () => console.info("server is ready"),
 });
 
-console.info("server listening at: http://0.0.0.0:7800");
+const client = new cactusTunnel.Client({
+  listen: { port: 7700, hostname: "127.0.0.1" },
+  server: "ws://127.0.0.1:7800",
+  target: "your-linux-ssh-server:22",
+  // bridge: { port: 7900, hostname: "127.0.0.1" }, // enable bridge mode
+  callback: () => console.info("client is ready"),
+});
 ```
 
-## Development
+Call `client.close()` and `server.close()` to stop them.
 
-Install dependencies:
-
-```sh
-npm install
-```
-
-Build and run tests:
-
-```sh
-npm test
-```
-
-Run only a part of the tests, or all of them with a coverage report (written to
-`coverage/`):
-
-```sh
-npm run test:unit      # everything except tests/e2e
-npm run test:e2e       # real CLI processes and a real browser
-npm run test:coverage
-```
-
-Tests marked `test.failing` document known bugs. Once a bug is fixed its test
-starts to fail: change it to a regular `test`.
-
-Run the CLI from the built output:
-
-```sh
-npm run start:cli help
-```
-
-Edit source files under `src/`, `bin/`, and `tests/`. Rebuild with `npm run build` to pick up changes.
-
-## Contributing
-
-Issues and Pull Requests are greatly appreciated. If you've never contributed
-to an open source project before I'm more than happy to walk you through how
-to create a pull request.
-
-Start by [opening an issue](https://github.com/jeffreytse/cactus-tunnel/issues/new)
-describing the problem you'd like to resolve and we'll go from there.
-
-## Credits
+## 💎 Credits
 
 - [express](https://github.com/expressjs/express) - Fast, unopinionated, minimalist web framework for node.
 - [websocket-stream](https://github.com/maxogden/websocket-stream) - WebSockets with the node stream API.
 - [pump](https://github.com/mafintosh/pump) - Pipe streams together and close all of them if one of them closes.
 - [winston](https://github.com/winstonjs/winston) - A logger for just about everything.
 
-## License
+## 🔫 Contributing
 
-This theme is licensed under the [MIT license](https://opensource.org/licenses/mit-license.php) © Jeffrey Tse.
+Issues and Pull Requests are greatly appreciated. If you've never contributed to an open source project before I'm more than happy to walk you through how to create a pull request.
 
-<!-- External links -->
+You can start by [opening an issue](https://github.com/jeffreytse/cactus-tunnel/issues/new) describing the problem that you're looking to resolve and we'll go from there.
+
+The source files are under `src/`, `bin/`, `public/` and `tests/`. Install the
+dependencies, then run your changes from the built output:
+
+```shell
+npm install
+npm run build
+npm run start:cli help
+```
+
+Please run the tests before sending a change:
+
+```shell
+npm test               # everything
+npm run test:unit      # everything except tests/e2e
+npm run test:e2e       # real CLI processes and a real browser
+npm run test:coverage  # everything, with a report in coverage/
+npm run lint
+```
+
+Tests marked `test.failing` document known bugs. Once a bug is fixed its test
+starts to fail: change it to a regular `test`.
+
+## 🌈 License
+
+This project is licensed under the [MIT license](https://opensource.org/licenses/mit-license.php) © Jeffrey Tse.
