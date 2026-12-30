@@ -164,8 +164,7 @@ cactus-tunnel client -b ws://<your-tunnel-server>:7800 <your-target>:<port>
 
 The bridge page opens in your browser. Keep it open, as it relays the traffic.
 It serves up to 120 connections at once, and further ones wait for their turn.
-Chrome or Edge work best: in other browsers a slow receiver can use up the
-memory of the page during large downloads.
+A slow receiver can use up the memory of the page during large downloads.
 
 **3.** Connect to `localhost:7700` as if it was your target.
 

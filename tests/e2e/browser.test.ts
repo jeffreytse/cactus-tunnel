@@ -28,11 +28,7 @@ import {
 
 jest.setTimeout(60000);
 
-// Chrome uses WebSocketStream. Other browsers don't have it.
-describe.each([
-  ["with WebSocketStream", true],
-  ["without WebSocketStream", false],
-])("bridge page in a real browser %s", (_, hasSocketStream) => {
+describe("bridge page in a real browser", () => {
   let target: TcpTarget;
   let server: Server;
   let client: Client;
@@ -63,11 +59,6 @@ describe.each([
       args: process.env.CI ? ["--no-sandbox", "--disable-setuid-sandbox"] : [],
     });
     page = await browser.newPage();
-    if (!hasSocketStream) {
-      await page.evaluateOnNewDocument(() => {
-        delete (globalThis as { WebSocketStream?: unknown }).WebSocketStream;
-      });
-    }
     page.on("pageerror", (err) => pageErrors.push(err));
     await page.goto(`http://127.0.0.1:${bridgePort(client)}`);
   });
@@ -81,9 +72,6 @@ describe.each([
 
   test("shows the version and waits for connections", async () => {
     expect(await text(".version-badge")).toBe(`v${pkg.version}`);
-    expect(await page.evaluate(() => "WebSocketStream" in window)).toBe(
-      hasSocketStream
-    );
     await waitForText(".tunnel-status .value", "waiting");
     expect(await text("#conn-uptime")).toBe("—");
   });

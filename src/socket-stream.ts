@@ -9,15 +9,16 @@ export type SocketStream = {
   close: () => void;
 };
 
-type NativeSocketStream = new (url: string) => SocketStream;
-
 // Send more only while the browser holds less than this. The browser can only
 // be polled for it, once per second in a hidden tab, so don't go too low.
 const MAX_BUFFERED = 4 * 1024 * 1024;
 
-// Without WebSocketStream there is no way to stop the sender, so what is
-// received waits in memory until the other side takes it.
-const fromWebSocket = (url: string): SocketStream => {
+/**
+ * Open a WebSocket as streams. There is no way to stop the sender, so what is
+ * received waits in memory until the other side takes it. WebSocketStream could,
+ * but tabs of Chrome crash with it when a connection breaks during a transfer.
+ */
+export const openSocketStream = (url: string): SocketStream => {
   const ws = new WebSocket(url);
   ws.binaryType = "arraybuffer";
 
@@ -57,14 +58,4 @@ const fromWebSocket = (url: string): SocketStream => {
     }),
     close: () => ws.close(),
   };
-};
-
-/**
- * Open a WebSocket as streams. Where the browser has WebSocketStream, a slow
- * receiver slows down the sender, instead of filling the memory of the tab.
- */
-export const openSocketStream = (url: string): SocketStream => {
-  const Native = (globalThis as { WebSocketStream?: NativeSocketStream })
-    .WebSocketStream;
-  return Native ? new Native(url) : fromWebSocket(url);
 };
