@@ -1,0 +1,108 @@
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  jest,
+  test,
+} from "@jest/globals";
+
+const autoOpenBridge = jest.fn();
+const Client = jest.fn<(options: unknown) => unknown>(() => ({
+  autoOpenBridge,
+}));
+const Server = jest.fn<(options: unknown) => unknown>();
+jest.mock("../src/", () => ({
+  __esModule: true,
+  default: { Client, Server },
+}));
+
+const SERVER = "ws://tunnel.test:7800";
+const TARGET = "ssh.test:22";
+
+describe("command line options", () => {
+  const argv = process.argv;
+  let info: jest.SpiedFunction<typeof console.info>;
+
+  const run = (...args: string[]) => {
+    process.argv = ["node", "cactus-tunnel", ...args];
+    jest.isolateModules(() => {
+      require("../bin/cactus-tunnel");
+    });
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    info = jest.spyOn(console, "info").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    process.argv = argv;
+    info.mockRestore();
+  });
+
+  test("client defaults to a silent direct tunnel", () => {
+    run("client", SERVER, TARGET);
+    expect(Client).toHaveBeenCalledWith({
+      listen: { port: 7700, hostname: "127.0.0.1" },
+      bridge: undefined,
+      server: SERVER,
+      target: TARGET,
+      logger: { silent: true },
+    });
+    expect(autoOpenBridge).not.toHaveBeenCalled();
+    expect(info).toHaveBeenCalledWith(
+      "client listening at: tcp://127.0.0.1:7700"
+    );
+  });
+
+  test("client accepts custom listen options and verbose output", () => {
+    run("client", SERVER, TARGET, "-p", "1234", "-h", "0.0.0.0", "-v");
+    expect(Client).toHaveBeenCalledWith(
+      expect.objectContaining({
+        listen: { port: 1234, hostname: "0.0.0.0" },
+        logger: { silent: false },
+      })
+    );
+  });
+
+  test("bridge mode opens the browser at the bridge url", () => {
+    run("client", SERVER, TARGET, "-b", "-bp", "8000", "-bh", "127.0.0.1");
+    expect(Client).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bridge: { port: 8000, hostname: "127.0.0.1" },
+      })
+    );
+    expect(autoOpenBridge).toHaveBeenCalledWith("http://127.0.0.1:8000");
+  });
+
+  test.each(["-nb", "--no-browser"])(
+    "bridge mode with %s leaves the browser alone",
+    (flag) => {
+      run("client", SERVER, TARGET, "-b", flag);
+      expect(Client).toHaveBeenCalledWith(
+        expect.objectContaining({ bridge: { port: 7900, hostname: "0.0.0.0" } })
+      );
+      expect(autoOpenBridge).not.toHaveBeenCalled();
+    }
+  );
+
+  test("server uses defaults", () => {
+    run("server");
+    expect(Server).toHaveBeenCalledWith({
+      listen: { port: 7800, hostname: "0.0.0.0" },
+      logger: { silent: true },
+    });
+  });
+
+  test("server accepts custom options", () => {
+    run("server", "--port", "80", "--hostname", "127.0.0.1", "--verbose");
+    expect(Server).toHaveBeenCalledWith({
+      listen: { port: 80, hostname: "127.0.0.1" },
+      logger: { silent: false },
+    });
+    expect(info).toHaveBeenCalledWith(
+      "server listening at: http://127.0.0.1:80"
+    );
+  });
+});
