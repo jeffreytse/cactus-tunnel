@@ -57,9 +57,11 @@ jobs:
 
   # macOS runners are scarce, and a job can wait 10 minutes for one, while the
   # tests take under a minute: test every version of Node.js in a single job.
+  # GitHub cancels jobs that wait too long for an Apple silicon runner
+  # (macos-latest), so use an Intel one.
   test-macos:
-    name: Test on macos-latest
-    runs-on: macos-latest
+    name: Test on macos-26-intel
+    runs-on: macos-26-intel
     env:
       PUPPETEER_SKIP_DOWNLOAD: "true"
       PUPPETEER_EXECUTABLE_PATH: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
