@@ -174,8 +174,11 @@ the help, and see the [manual](docs/manual.md) for the full reference.
 > [!WARNING]
 > The tunnel server has no authentication: anyone who can reach it can open
 > connections to any target through it. Likewise, anyone who can reach the
-> bridge port of the client can act as the bridge. Restrict who can access
-> both ports, for example with a firewall.
+> bridge port of the client can act as the bridge, except for other websites in
+> a browser. Restrict who can access both ports, for example with a firewall.
+>
+> Open the bridge page by IP address, `localhost`, the name of the machine, or
+> the name given with `--bridge-hostname`. It can't connect under other names.
 
 ### Tunnel server
 

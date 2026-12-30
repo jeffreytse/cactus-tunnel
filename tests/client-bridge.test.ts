@@ -81,12 +81,26 @@ describe("client side of the bridge", () => {
 
   test("is opened while the bridge is connected", async () => {
     expect(client.isBridgeOpened()).toBe(false);
-    const ctrl = await openWs("/ctrl", "http://bridge.test");
+    const origin = `http://127.0.0.1:${bridgePort(client)}`;
+    const ctrl = await openWs("/ctrl", origin);
     await waitFor(() => client.isBridgeOpened(), "bridge");
-    expect(client.meta.bridge.origin).toBe("http://bridge.test");
+    expect(client.meta.bridge.origin).toBe(origin);
 
     ctrl.close();
     await waitFor(() => !client.isBridgeOpened(), "bridge to close");
+  });
+
+  test("refuses other websites, and keeps its bridge", async () => {
+    const own = await openWs("/ctrl");
+    let messages = 0;
+    for (const path of ["/ctrl", "/data?id=1"]) {
+      const other = await openWs(path, "https://evil.test");
+      other.on("message", () => messages++);
+      expect(await closed(other)).toBe(1008);
+    }
+    expect(messages).toBe(0);
+    expect(own.readyState).toBe(WebSocket.OPEN);
+    expect(client.isBridgeOpened()).toBe(true);
   });
 
   test("replaces the previous bridge when a new one arrives", async () => {

@@ -17,6 +17,7 @@ import {
 } from "./core";
 import { BridgeCtrlData } from "./bridge";
 import { MuxPool } from "./mux-pool";
+import { isOwnPage } from "./origin";
 import {
   sleep,
   assignDeep,
@@ -219,6 +220,19 @@ class Client implements IClient {
     return server;
   };
 
+  /** Keep other websites from acting as the bridge. */
+  fromOwnPage =
+    (handler: WebSocketHandler): WebSocketHandler =>
+    (ws, req) => {
+      if (isOwnPage(req, this.options.bridge?.hostname)) {
+        handler(ws, req);
+        return;
+      }
+      this.logger.error(`refused a bridge from ${req.headers.origin}`);
+      ws.on("error", (err: Error) => this.logger.error(err.message));
+      ws.close(1008);
+    };
+
   ctrlHandler: WebSocketHandler = (ws, req) => {
     const { bridge } = this.meta;
     bridge.ctrl?.close();
@@ -294,8 +308,8 @@ class Client implements IClient {
         opt.callback && opt.callback(server);
       },
     });
-    app.ws("/ctrl", this.ctrlHandler);
-    app.ws("/data", this.dataHandler);
+    app.ws("/ctrl", this.fromOwnPage(this.ctrlHandler));
+    app.ws("/data", this.fromOwnPage(this.dataHandler));
     app.get("/", this.pageHandler);
     return app;
   };
