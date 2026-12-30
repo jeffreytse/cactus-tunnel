@@ -11,6 +11,7 @@ import puppeteer, { Browser, Page } from "puppeteer";
 import pkg from "../../package.json";
 import Client from "../../src/client";
 import Server from "../../src/server";
+import { sleep } from "../../src/utils";
 import {
   bridgePort,
   clientPort,
@@ -89,12 +90,61 @@ describe("bridge page in a real browser", () => {
   });
 
   test("serves another connection after the first one ended", async () => {
-    await waitFor(() => client.meta.bridge.status === "waiting", "reconnect");
     const payload = randomBytes(1024);
     const socket = await connect(clientPort(client));
     const echoed = await roundTrip(socket, payload);
     expect(echoed.equals(payload)).toBe(true);
     socket.destroy();
+  });
+
+  test("keeps many concurrent connections apart", async () => {
+    const payloads = Array.from({ length: 50 }, () => randomBytes(64 * 1024));
+    const results = await Promise.all(
+      payloads.map(async (payload) => {
+        const socket = await connect(clientPort(client));
+        const echoed = await roundTrip(socket, payload);
+        socket.destroy();
+        return echoed.equals(payload);
+      })
+    );
+    expect(results).toEqual(payloads.map(() => true));
+  });
+
+  test("makes connections wait when the browser is out of sockets", async () => {
+    const open = async () => {
+      const socket = await connect(clientPort(client));
+      await roundTrip(socket, Buffer.from("ping"));
+      return socket;
+    };
+    const first = await Promise.all(Array.from({ length: 120 }, open));
+    let served = false;
+    const extra = open().then((socket) => {
+      served = true;
+      return socket;
+    });
+    await sleep(500);
+    expect(served).toBe(false);
+    first.forEach((socket) => socket.destroy());
+    (await extra).destroy();
+  });
+
+  test("delivers everything when the target hangs up", async () => {
+    const payload = randomBytes(8 * 1024 * 1024);
+    const download = await startTarget((socket) => socket.end(payload));
+    const { target: previous } = client.options;
+    client.options.target = `127.0.0.1:${download.port}`;
+    try {
+      const socket = await connect(clientPort(client));
+      const chunks: Buffer[] = [];
+      socket.on("data", (chunk) => chunks.push(chunk));
+      await new Promise((resolve) => socket.once("close", resolve));
+      const received = Buffer.concat(chunks);
+      expect(received.length).toBe(payload.length);
+      expect(received.equals(payload)).toBe(true);
+    } finally {
+      client.options.target = previous;
+      await download.close();
+    }
   });
 
   test("reconnects after a page reload", async () => {

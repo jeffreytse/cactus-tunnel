@@ -50,10 +50,9 @@ const autoUpdatePageInfo = () => {
 
 // initialize bridge
 const initBridge = () => {
-  const result = new URL(window.location.href);
-  const localPort = result.port;
-  const localUrl = result.searchParams.get("localUrl") || `localhost:${localPort}`;
-  createBridge(`ws://${localUrl}`);
+  // only ever the client that served this page: an address from elsewhere, such
+  // as the URL, would let a link hand over control of the bridge
+  createBridge(`ws://${window.location.host}`);
 };
 
 initBridge();

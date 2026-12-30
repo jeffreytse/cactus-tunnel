@@ -99,15 +99,17 @@ describe("misbehaving peers do not crash the process", () => {
     }
   );
 
-  test("bridge receives an invalid frame while a connection is pending", async () => {
+  test("bridge receives an invalid frame in a connection", async () => {
     const { local, bridge } = await startBridge();
-    await openWs(bridge, "/ctrl");
-    const data = await openWs(bridge, "/data");
+    const ctrl = await openWs(bridge, "/ctrl");
+    const request = new Promise<string>((resolve) =>
+      ctrl.once("message", (message) => resolve(message.toString()))
+    );
     const socket = await connect(local);
     const closed = new Promise((resolve) => socket.once("close", resolve));
     socket.resume();
-    await sleep(200);
-    sendInvalidFrame(data);
+    const { id } = JSON.parse(await request).data;
+    sendInvalidFrame(await openWs(bridge, `/data?id=${id}`));
     await closed;
     await expectAlive(bridge);
   });
@@ -130,7 +132,6 @@ describe("misbehaving peers do not crash the process", () => {
     let requests = 0;
     const ctrl = await openWs(bridge, "/ctrl");
     ctrl.on("message", () => requests++);
-    await openWs(bridge, "/data");
     await expectAlive(bridge);
     expect(requests).toBe(0);
   });

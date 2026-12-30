@@ -23,6 +23,7 @@ import {
   stop,
   TcpTarget,
   waitFor,
+  waitForClose,
 } from "./helpers";
 
 // Runs the browser bridge code in Node, over real sockets. The same code is
@@ -60,7 +61,6 @@ describe("browser side of the bridge", () => {
     });
     jest.useRealTimers();
     client.meta.bridge.ctrl?.terminate();
-    client.meta.bridge.data?.terminate();
     await stop(client);
     await target.close();
     await stop(server);
@@ -74,7 +74,7 @@ describe("browser side of the bridge", () => {
     expect(fakeWindow.bridgeMeta).toBeUndefined();
   });
 
-  test("connects both tunnels and publishes its status", async () => {
+  test("connects to the client and publishes its status", async () => {
     Object.assign(fakeWindow, { WebSocket: true });
     // a wildcard address must be rewritten to a reachable one
     createBridge(`ws://0.0.0.0:${bridgePort(client)}`);
@@ -106,13 +106,9 @@ describe("browser side of the bridge", () => {
     await waitFor(() => target.sockets.size === 0, "target disconnect");
   });
 
-  test("reconnects and serves the next connection, keeping the totals", async () => {
+  test("serves the next connection at once, keeping the totals", async () => {
     const before = fakeWindow.bridgeMeta.statics.recv;
     const payload = Buffer.from("second connection");
-    await waitFor(
-      () => client.meta.bridge.status === "waiting",
-      "bridge to reconnect"
-    );
     const socket = await connect(clientPort(client));
     const echoed = await roundTrip(socket, payload);
     expect(echoed.equals(payload)).toBe(true);
@@ -121,15 +117,46 @@ describe("browser side of the bridge", () => {
       "recv counter"
     );
     socket.destroy();
+    await waitFor(() => fakeWindow.bridgeMeta.status === "waiting", "status");
+  });
+
+  test("keeps concurrent connections apart", async () => {
+    const payloads = Array.from({ length: 10 }, () => randomBytes(64 * 1024));
+    const results = await Promise.all(
+      payloads.map(async (payload) => {
+        const socket = await connect(clientPort(client));
+        const echoed = await roundTrip(socket, payload);
+        socket.destroy();
+        return echoed.equals(payload);
+      })
+    );
+    expect(results).toEqual(payloads.map(() => true));
+  });
+
+  test("closes the local connection when the target disconnects", async () => {
+    const socket = await connect(clientPort(client));
+    await roundTrip(socket, Buffer.from("ping"));
+    target.sockets.forEach((s) => s.destroy());
+    await waitForClose(socket);
   });
 
   test("reconnects after losing the client", async () => {
-    await waitFor(() => client.meta.bridge.status === "waiting", "reconnect");
     const lost = client.meta.bridge.ctrl;
     lost?.terminate();
     await waitFor(
       () => client.isBridgeOpened() && client.meta.bridge.ctrl !== lost,
       "new ctrl tunnel"
     );
+  });
+
+  test("closes the local connection when the tunnel server is unreachable", async () => {
+    await waitFor(() => client.isBridgeOpened(), "bridge");
+    const { server: url } = client.options;
+    client.options.server = "ws://127.0.0.1:1";
+    try {
+      await waitForClose(await connect(clientPort(client)));
+    } finally {
+      client.options.server = url;
+    }
   });
 });

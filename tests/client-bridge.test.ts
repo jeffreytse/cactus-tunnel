@@ -1,6 +1,7 @@
 // `jest` stays global here: only then is jest.mock hoisted above the imports
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import open from "open";
+import { Socket } from "net";
 import WebSocket from "ws";
 import Client from "../src/client";
 import { sleep } from "../src/utils";
@@ -11,6 +12,7 @@ import {
   startClient,
   stop,
   waitFor,
+  waitForClose,
 } from "./helpers";
 
 jest.mock("open", () => ({ __esModule: true, default: jest.fn() }));
@@ -44,84 +46,114 @@ describe("client side of the bridge", () => {
     await stop(client);
   });
 
-  test("is opened only once both tunnels are connected", async () => {
-    await openWs("/ctrl", "http://bridge.test");
-    await waitFor(() => !!client.meta.bridge.ctrl, "ctrl tunnel");
-    expect(client.meta.bridge.origin).toBe("http://bridge.test");
-    expect(client.isBridgeOpened()).toBe(false);
+  /** Resolves with the data of the next connect request. */
+  const nextRequest = (ctrl: WebSocket) =>
+    new Promise<{ id: string; connStr: string }>((resolve) =>
+      ctrl.once("message", (message) => {
+        const { type, data } = JSON.parse(message.toString());
+        expect(type).toBe("connect");
+        resolve(data);
+      })
+    );
 
-    await openWs("/data");
+  const nextData = (source: WebSocket | Socket) =>
+    new Promise<string>((resolve) =>
+      (source as WebSocket).once(
+        source instanceof WebSocket ? "message" : "data",
+        (data: Buffer) => resolve(data.toString())
+      )
+    );
+
+  const closed = (ws: WebSocket) =>
+    new Promise((resolve) => ws.once("close", resolve));
+
+  test("is opened while the bridge is connected", async () => {
+    expect(client.isBridgeOpened()).toBe(false);
+    const ctrl = await openWs("/ctrl", "http://bridge.test");
     await waitFor(() => client.isBridgeOpened(), "bridge");
-    expect(client.meta.bridge.status).toBe("waiting");
+    expect(client.meta.bridge.origin).toBe("http://bridge.test");
+
+    ctrl.close();
+    await waitFor(() => !client.isBridgeOpened(), "bridge to close");
   });
 
-  test.each(["/ctrl", "/data"])(
-    "goes back to preparing when %s disconnects",
-    async (path) => {
-      await openWs("/ctrl");
-      await openWs("/data");
-      await waitFor(() => client.isBridgeOpened(), "bridge");
+  test("replaces the previous bridge when a new one arrives", async () => {
+    const first = await openWs("/ctrl");
+    const firstClosed = closed(first);
+    await openWs("/ctrl");
+    await firstClosed;
+    await sleep(100);
+    expect(client.isBridgeOpened()).toBe(true);
+  });
 
-      sockets[path === "/ctrl" ? 0 : 1].close();
-
-      await waitFor(() => !client.isBridgeOpened(), "bridge to close");
-      expect(client.meta.bridge.status).toBe("preparing");
-    }
-  );
-
-  test.each(["/ctrl", "/data"])(
-    "disconnects the previous %s tunnel when a new one arrives",
-    async (path) => {
-      const first = await openWs(path);
-      const closed = new Promise((resolve) => first.once("close", resolve));
-      await openWs(path);
-      await closed;
-    }
-  );
-
-  // Known bug: the close handler of the replaced socket clears its successor.
-  test.failing.each(["ctrl", "data"] as const)(
-    "keeps the new %s tunnel after replacing the previous one",
-    async (name) => {
-      const first = await openWs(`/${name}`);
-      const closed = new Promise((resolve) => first.once("close", resolve));
-      await openWs(`/${name}`);
-      await closed;
-      await sleep(100);
-      expect(client.meta.bridge[name]).not.toBeNull();
-    }
-  );
-
-  test("holds a connection until the bridge confirms it, then relays data", async () => {
+  test("holds a connection until the bridge arrives, then relays data", async () => {
     // connect before any bridge exists
     const local = await connect(clientPort(client));
-    const ctrl = await openWs("/ctrl");
-    const request = new Promise<string>((resolve) =>
-      ctrl.once("message", (data) => resolve(data.toString()))
-    );
-    const data = await openWs("/data");
-
-    expect(JSON.parse(await request)).toEqual({
-      type: "connect",
-      data: { connStr: "ws://127.0.0.1:1/tunnel?target=127.0.0.1%3A1" },
-    });
-    expect(client.meta.clients).toHaveLength(0);
-
-    ctrl.send(JSON.stringify({ type: "connected" }));
-    await waitFor(() => client.meta.clients.length === 1, "connection");
-
-    const upstream = new Promise((resolve) =>
-      data.once("message", (chunk) => resolve(chunk.toString()))
-    );
     local.write("to bridge");
-    expect(await upstream).toBe("to bridge");
+    await waitFor(() => client.meta.bridge.pending.size === 1, "connection");
 
-    const downstream = new Promise((resolve) =>
-      local.once("data", (chunk) => resolve(chunk.toString()))
+    const ctrl = new WebSocket(`ws://127.0.0.1:${bridgePort(client)}/ctrl`);
+    sockets.push(ctrl);
+    const { id, connStr } = await nextRequest(ctrl);
+    expect(connStr).toBe("ws://127.0.0.1:1/tunnel?target=127.0.0.1%3A1");
+
+    const data = new WebSocket(
+      `ws://127.0.0.1:${bridgePort(client)}/data?id=${id}`
     );
+    sockets.push(data);
+    expect(await nextData(data)).toBe("to bridge");
+
+    const downstream = nextData(local);
     data.send(Buffer.from("to local"));
     expect(await downstream).toBe("to local");
     local.destroy();
+  });
+
+  test("gives every connection its own data tunnel", async () => {
+    const ctrl = await openWs("/ctrl");
+    const open = async (path: string) => {
+      const request = nextRequest(ctrl);
+      const local = await connect(clientPort(client));
+      const { id } = await request;
+      return { local, id, data: await openWs(`${path}${id}`) };
+    };
+    const first = await open("/data?id=");
+    const second = await open("/data?id=");
+    expect(first.id).not.toBe(second.id);
+
+    const received = [nextData(first.local), nextData(second.local)];
+    second.data.send(Buffer.from("two"));
+    first.data.send(Buffer.from("one"));
+    expect(await Promise.all(received)).toEqual(["one", "two"]);
+
+    // closing one leaves the other open
+    first.data.close();
+    await waitForClose(first.local);
+    const reply = nextData(second.data);
+    second.local.write("still here");
+    expect(await reply).toBe("still here");
+    second.local.destroy();
+  });
+
+  test("refuses data tunnels it did not ask for", async () => {
+    const ctrl = await openWs("/ctrl");
+    const request = nextRequest(ctrl);
+    const local = await connect(clientPort(client));
+    const { id } = await request;
+    await closed(await openWs("/data"));
+    await closed(await openWs("/data?id=unknown"));
+
+    // an id works only once
+    await openWs(`/data?id=${id}`);
+    await closed(await openWs(`/data?id=${id}`));
+    local.destroy();
+  });
+
+  test("forgets a connection that ends before the bridge arrives", async () => {
+    const local = await connect(clientPort(client));
+    await waitFor(() => client.meta.bridge.pending.size === 1, "connection");
+    local.resetAndDestroy();
+    await waitFor(() => client.meta.bridge.pending.size === 0, "cleanup");
   });
 
   // Known bug: http.Server#close waits for the upgraded sockets forever.
@@ -160,7 +192,6 @@ describe("client side of the bridge", () => {
     test("does not open the browser when a bridge connects in time", async () => {
       const result = client.autoOpenBridge("http://bridge.test", 6);
       await openWs("/ctrl");
-      await openWs("/data");
       expect(await result).toBe(false);
       expect(openMock).not.toHaveBeenCalled();
     });

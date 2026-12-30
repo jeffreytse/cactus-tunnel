@@ -1,4 +1,5 @@
 import { RequestHandler } from "express";
+import { randomUUID } from "crypto";
 import { Server, Socket } from "net";
 import { Duplex } from "stream";
 import WebSocket from "ws";
@@ -30,14 +31,19 @@ type ClientOptions = {
   callback?: (server?: net.Server) => void;
 };
 
+type PendingConnection = {
+  connStr: string;
+  attach: (ws: WebSocket) => void;
+};
+
 type ClientMeta = {
   tcpServer: Server | null;
   clients: Socket[];
   bridge: {
     ctrl: WebSocket | null;
-    data: WebSocket | null;
     origin: string;
-    status: "preparing" | "waiting" | "connected";
+    /** Connections that wait for the bridge to open their data tunnel */
+    pending: Map<string, PendingConnection>;
   };
   mode: "direct" | "bridge";
 };
@@ -86,9 +92,8 @@ class Client implements IClient {
     clients: [],
     bridge: {
       ctrl: null,
-      data: null,
       origin: "",
-      status: "preparing",
+      pending: new Map(),
     },
     mode: "direct",
   };
@@ -97,78 +102,58 @@ class Client implements IClient {
     this.create(options);
   }
 
-  tcpConnectionHandler = async (local: Socket) => {
+  tcpConnectionHandler = (local: Socket) => {
     this.logger.info("new client connection...");
+    this.meta.clients.push(local);
+    local.setNoDelay(true);
+    local.setKeepAlive(true, 30000);
 
+    const connStr = formConnStr(this.options.server, this.options.target);
+    this.logger.info(`connecting to remote target: ${connStr}`);
+
+    const id = randomUUID();
     let remote: Duplex | null = null;
 
     // handle events from the start, as waiting for the bridge can take long
     local
-      .on("error", (err?: Error) => {
-        if (err) this.logger.error(err?.message);
-      })
+      .on("error", (err: Error) => this.logger.error(err.message))
       .on("close", () => {
+        this.meta.bridge.pending.delete(id);
         if (remote) closeTunnelStream(remote);
         const index = this.meta.clients.indexOf(local);
         if (index !== -1) this.meta.clients.splice(index, 1);
         this.logger.info("local connection closed!");
       });
 
-    const handleRemoteEvents = (stream: Duplex) => {
-      stream
-        .on("error", (err?: Error) => {
-          if (err) this.logger.error(err?.message);
-        })
+    const attach = (ws: WebSocket) => {
+      remote = createTunnelStream(ws);
+      remote
+        .on("error", (err: Error) => this.logger.error(err.message))
         .on("close", () => {
           local.end(() => local.destroy());
           this.logger.info("remote connection closed!");
         });
+      remote.pipe(local);
+      local.pipe(remote);
     };
-
-    const connStr = formConnStr(this.options.server, this.options.target);
-    this.logger.info(`connecting to remote target: ${connStr}`);
 
     // handle connection according to proxy mode
     if (this.meta.mode === "bridge") {
-      // check if bridge ctrl and data tunnel are connected
-      if (!this.meta.bridge.ctrl || !this.meta.bridge.data) {
-        this.logger.info("waiting for the bridge ctrl and data tunnel...");
-        while (!this.meta.bridge.ctrl || !this.meta.bridge.data) {
-          await sleep(50);
-          if (local.destroyed) return;
-        }
-      }
-
-      remote = createTunnelStream(this.meta.bridge.data);
-
-      handleRemoteEvents(remote);
-
-      const ctrlData: BridgeCtrlData = {
-        type: "connect",
-        data: { connStr },
-      };
-
-      this.logger.info("waiting for the bridge to establish tunnel...");
-
-      this.meta.bridge.ctrl.send(JSON.stringify(ctrlData));
-
-      while (this.meta.bridge.status === "waiting") {
-        await sleep(50);
-      }
-      if (local.destroyed) return;
+      this.meta.bridge.pending.set(id, { connStr, attach });
+      this.requestDataTunnel(id, connStr);
     } else {
-      remote = createTunnelStream(
-        new WebSocket(connStr, { perMessageDeflate: false })
-      );
-      handleRemoteEvents(remote);
+      attach(new WebSocket(connStr, { perMessageDeflate: false }));
     }
+  };
 
-    this.meta.clients.push(local);
-    local.setNoDelay(true);
-    local.setKeepAlive(true, 30000);
-
-    remote.pipe(local);
-    local.pipe(remote);
+  requestDataTunnel = (id: string, connStr: string) => {
+    const { ctrl } = this.meta.bridge;
+    if (!ctrl) {
+      this.logger.info("waiting for the bridge...");
+      return;
+    }
+    const ctrlData: BridgeCtrlData = { type: "connect", data: { id, connStr } };
+    ctrl.send(JSON.stringify(ctrlData));
   };
 
   closeProxyServer = (callback?: (err?: Error) => void) => {
@@ -218,57 +203,39 @@ class Client implements IClient {
   };
 
   ctrlHandler: WebSocketHandler = (ws, req) => {
-    if (this.meta.bridge.ctrl) {
-      this.meta.bridge.ctrl.close();
-    }
-
-    this.meta.bridge.ctrl = ws;
-    this.meta.bridge.origin = req.headers.origin || "";
-    this.meta.bridge.status = this.meta.bridge.data ? "waiting" : "preparing";
+    const { bridge } = this.meta;
+    bridge.ctrl?.close();
+    bridge.ctrl = ws;
+    bridge.origin = req.headers.origin || "";
 
     ws.on("error", (err: Error) => this.logger.error(err.message));
 
     ws.on("close", () => {
-      this.meta.bridge.ctrl = null;
-      this.meta.bridge.status = "preparing";
+      // it may have been replaced already
+      if (bridge.ctrl === ws) bridge.ctrl = null;
       this.logger.info("bridge ctrl tunnel disconnected!");
     });
 
-    ws.on("message", (data) => {
-      let ctrlData: BridgeCtrlData | null;
-      try {
-        ctrlData = JSON.parse(data.toString());
-      } catch {
-        this.logger.error("invalid bridge ctrl data!");
-        return;
-      }
-      switch (ctrlData?.type) {
-        case "connected":
-          this.meta.bridge.status = "connected";
-          this.logger.info("target tunnel connected!");
-          break;
-      }
-    });
-
     this.logger.info("bridge ctrl tunnel connected!");
+    bridge.pending.forEach(({ connStr }, id) =>
+      this.requestDataTunnel(id, connStr)
+    );
   };
 
-  dataHandler: WebSocketHandler = (ws) => {
-    if (this.meta.bridge.data) {
-      this.meta.bridge.data.close();
-    }
-
-    this.meta.bridge.data = ws;
-    this.meta.bridge.status = this.meta.bridge.ctrl ? "waiting" : "preparing";
-
+  dataHandler: WebSocketHandler = (ws, req) => {
     ws.on("error", (err: Error) => this.logger.error(err.message));
 
-    ws.on("close", () => {
-      this.meta.bridge.data = null;
-      this.meta.bridge.status = "preparing";
-      this.logger.info("bridge data tunnel disconnected!");
-    });
+    const { pending } = this.meta.bridge;
+    const id = new URL(req.url || "", "http://localhost").searchParams.get("id");
+    const connection = pending.get(id || "");
+    if (!id || !connection) {
+      this.logger.error("unknown bridge data tunnel!");
+      ws.close();
+      return;
+    }
 
+    pending.delete(id);
+    connection.attach(ws);
     this.logger.info("bridge data tunnel connected!");
   };
 
@@ -277,7 +244,7 @@ class Client implements IClient {
   };
 
   isBridgeOpened = () => {
-    return this.meta.bridge.status !== "preparing";
+    return this.meta.bridge.ctrl !== null;
   };
 
   getBridgeUrl = () => {
