@@ -57,13 +57,13 @@ jobs:
           name: coverage-summary
           path: coverage/coverage-summary.json
 
-  # Publishes the line coverage of main to the "badges" branch, where the
-  # README badge reads it. It is a separate job so that the dependencies
-  # installed for the tests never run with write access.
+  # Publishes the line coverage of develop, the default branch, to the
+  # "badges" branch, where the README badge reads it. It is a separate job so
+  # that the dependencies installed for the tests never run with write access.
   badge:
     name: Publish coverage badge
     needs: test
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
