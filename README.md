@@ -1,6 +1,6 @@
 <div align="center">
   <a href="https://github.com/jeffreytse/cactus-tunnel">
-    <img alt="cactus-tunnel logo" src="https://user-images.githubusercontent.com/9413601/206916652-0e9fca67-841d-4805-8360-f066eee93950.png" width="260">
+    <img alt="cactus-tunnel logo" src="public/img/cactus-tunnel.svg" width="260">
   </a>
   <p> 🌵 A charming TCP tunnel over WebSocket and Browser.  </p>
 
