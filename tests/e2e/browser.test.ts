@@ -150,7 +150,9 @@ describe.each([
       const chunks: Buffer[] = [];
       socket.on("data", (chunk) => chunks.push(chunk));
       await new Promise((resolve) => socket.once("close", resolve));
-      expect(Buffer.concat(chunks).equals(payload)).toBe(true);
+      const received = Buffer.concat(chunks);
+      expect(received.length).toBe(payload.length);
+      expect(received.equals(payload)).toBe(true);
     } finally {
       client.options.target = previous;
       await download.close();
