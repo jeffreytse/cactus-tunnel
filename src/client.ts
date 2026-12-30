@@ -1,15 +1,17 @@
 import { RequestHandler } from "express";
-import { WebsocketRequestHandler } from "express-ws";
-import WebSocketStream from "websocket-stream";
 import { Server, Socket } from "net";
-import pump from "pump";
+import { Duplex } from "stream";
+import WebSocket from "ws";
 import {
+  closeTunnelStream,
   createTcpServer,
+  createTunnelStream,
   createWebServer,
   HostAddressInfo,
   TcpServerOptions,
   WebServer,
   WebServerOptions,
+  WebSocketHandler,
   logger as coreLogger,
 } from "./core";
 import { BridgeCtrlData } from "./bridge";
@@ -32,8 +34,8 @@ type ClientMeta = {
   tcpServer: Server | null;
   clients: Socket[];
   bridge: {
-    ctrl: WebSocketStream.WebSocket | null;
-    data: WebSocketStream.WebSocket | null;
+    ctrl: WebSocket | null;
+    data: WebSocket | null;
     origin: string;
     status: "preparing" | "waiting" | "connected";
   };
@@ -48,8 +50,8 @@ export interface IClient {
   tcpConnectionHandler(local: Socket): void;
   closeProxyServer(callback?: (err?: Error) => void): void;
   createProxyServer(opt: TcpServerOptions): net.Server;
-  ctrlHandler: WebsocketRequestHandler;
-  dataHandler: WebsocketRequestHandler;
+  ctrlHandler: WebSocketHandler;
+  dataHandler: WebSocketHandler;
   pageHandler: RequestHandler;
   isBridgeOpened(): boolean;
   getBridgeUrl(): string;
@@ -98,7 +100,7 @@ class Client implements IClient {
   tcpConnectionHandler = async (local: Socket) => {
     this.logger.info("new client connection...");
 
-    let remote: WebSocketStream.WebSocketDuplex | null = null;
+    let remote: Duplex | null = null;
 
     // handle events from the start, as waiting for the bridge can take long
     local
@@ -106,13 +108,13 @@ class Client implements IClient {
         if (err) this.logger.error(err?.message);
       })
       .on("close", () => {
-        remote?.end(() => remote?.destroy());
+        if (remote) closeTunnelStream(remote);
         const index = this.meta.clients.indexOf(local);
         if (index !== -1) this.meta.clients.splice(index, 1);
         this.logger.info("local connection closed!");
       });
 
-    const handleRemoteEvents = (stream: WebSocketStream.WebSocketDuplex) => {
+    const handleRemoteEvents = (stream: Duplex) => {
       stream
         .on("error", (err?: Error) => {
           if (err) this.logger.error(err?.message);
@@ -137,10 +139,7 @@ class Client implements IClient {
         }
       }
 
-      remote = WebSocketStream(this.meta.bridge.data, {
-        binary: true,
-        highWaterMark: 1024 * 1024,
-      });
+      remote = createTunnelStream(this.meta.bridge.data);
 
       handleRemoteEvents(remote);
 
@@ -158,11 +157,9 @@ class Client implements IClient {
       }
       if (local.destroyed) return;
     } else {
-      remote = WebSocketStream(connStr, {
-        binary: true,
-        perMessageDeflate: false,
-        highWaterMark: 1024 * 1024,
-      });
+      remote = createTunnelStream(
+        new WebSocket(connStr, { perMessageDeflate: false })
+      );
       handleRemoteEvents(remote);
     }
 
@@ -170,22 +167,8 @@ class Client implements IClient {
     local.setNoDelay(true);
     local.setKeepAlive(true, 30000);
 
-    const pipe = () => {
-      const onError: pump.Callback = (err?: Error) => {
-        if (err) this.logger.error(err);
-      };
-
-      if (!remote) {
-        return;
-      }
-
-      this.logger.info("remote target connected!");
-
-      pump(remote, local, onError);
-      pump(local, remote, onError);
-    };
-
-    pipe();
+    remote.pipe(local);
+    local.pipe(remote);
   };
 
   closeProxyServer = (callback?: (err?: Error) => void) => {
@@ -234,7 +217,7 @@ class Client implements IClient {
     return server;
   };
 
-  ctrlHandler: WebsocketRequestHandler = (ws, req) => {
+  ctrlHandler: WebSocketHandler = (ws, req) => {
     if (this.meta.bridge.ctrl) {
       this.meta.bridge.ctrl.close();
     }
@@ -251,10 +234,10 @@ class Client implements IClient {
       this.logger.info("bridge ctrl tunnel disconnected!");
     });
 
-    ws.on("message", (data: string) => {
+    ws.on("message", (data) => {
       let ctrlData: BridgeCtrlData | null;
       try {
-        ctrlData = JSON.parse(data);
+        ctrlData = JSON.parse(data.toString());
       } catch {
         this.logger.error("invalid bridge ctrl data!");
         return;
@@ -270,7 +253,7 @@ class Client implements IClient {
     this.logger.info("bridge ctrl tunnel connected!");
   };
 
-  dataHandler: WebsocketRequestHandler = (ws) => {
+  dataHandler: WebSocketHandler = (ws) => {
     if (this.meta.bridge.data) {
       this.meta.bridge.data.close();
     }
