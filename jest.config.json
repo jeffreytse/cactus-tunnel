@@ -5,7 +5,7 @@
   "setupFiles": ["<rootDir>/tests/setup.js"],
   "collectCoverageFrom": ["src/**/*.js", "bin/**/*.js"],
   "coverageDirectory": "<rootDir>/../coverage",
-  "coverageReporters": ["text", "lcov"],
+  "coverageReporters": ["text", "lcov", "json-summary"],
   "coverageThreshold": {
     "global": {
       "statements": 80,

@@ -40,3 +40,43 @@ jobs:
           PUPPETEER_EXECUTABLE_PATH: ${{ matrix.chrome_path }}
       - name: npm run lint
         run: npm run lint
+      - name: upload coverage summary
+        if: matrix.os == 'ubuntu-latest' && matrix.node-version == '22.x'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-summary
+          path: coverage/coverage-summary.json
+
+  # Publishes the line coverage of main to the "badges" branch, where the
+  # README badge reads it. It is a separate job so that the dependencies
+  # installed for the tests never run with write access.
+  badge:
+    name: Publish coverage badge
+    needs: test
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: coverage-summary
+      - name: publish
+        env:
+          REMOTE: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+        run: |
+          mkdir badges
+          jq -e '.total.lines.pct | {
+            schemaVersion: 1,
+            label: "coverage",
+            message: "\(floor)%",
+            color: (if . >= 90 then "brightgreen" elif . >= 80 then "green" elif . >= 70 then "yellow" else "red" end)
+          }' coverage-summary.json > badges/coverage.json
+          cd badges
+          git init -q -b badges
+          git add coverage.json
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -qm "Coverage of ${GITHUB_SHA::7}"
+          # a single commit, replaced each time
+          git push -qf "$REMOTE" badges
