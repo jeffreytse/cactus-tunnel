@@ -24,12 +24,12 @@
       alt="NPM Version" />
   </a>
 
-  <a href="https://github.com/jeffreytse/cactus-tunnel/actions/workflows/tests.yml?query=branch%3Amain">
-    <img src="https://img.shields.io/github/actions/workflow/status/jeffreytse/cactus-tunnel/tests.yml?branch=main&label=tests"
+  <a href="https://github.com/jeffreytse/cactus-tunnel/actions/workflows/tests.yml?query=branch%3Adevelop">
+    <img src="https://img.shields.io/github/actions/workflow/status/jeffreytse/cactus-tunnel/tests.yml?branch=develop&label=tests"
       alt="Tests" />
   </a>
 
-  <a href="https://github.com/jeffreytse/cactus-tunnel/actions/workflows/tests.yml?query=branch%3Amain">
+  <a href="https://github.com/jeffreytse/cactus-tunnel/actions/workflows/tests.yml?query=branch%3Adevelop">
     <img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjeffreytse%2Fcactus-tunnel%2Fbadges%2Fcoverage.json"
       alt="Coverage" />
   </a>
