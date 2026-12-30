@@ -18,7 +18,7 @@ describe("bridge page script", () => {
   let bridgeMeta: { status: string; statics: { send: number; recv: number } };
 
   const load = (href: string, withElements = true) => {
-    globals.window = { location: { href }, bridgeMeta };
+    globals.window = { location: new URL(href), bridgeMeta };
     globals.document = {
       querySelector: (selector: string) =>
         withElements ? (elements[selector] ??= { innerHTML: "" }) : null,
@@ -41,14 +41,17 @@ describe("bridge page script", () => {
     delete globals.document;
   });
 
-  test("connects back to the port that served the page", () => {
-    load("http://192.168.1.5:7900/");
-    expect(createBridge).toHaveBeenCalledWith("ws://localhost:7900");
-  });
+  test.each(["http://localhost:7900/", "http://192.168.1.5:7900/"])(
+    "connects back to the client that served %s",
+    (href) => {
+      load(href);
+      expect(createBridge).toHaveBeenCalledWith(`ws://${new URL(href).host}`);
+    }
+  );
 
-  test("connects to the localUrl parameter when given", () => {
-    load("http://bridge.test:7900/?localUrl=127.0.0.1:9000");
-    expect(createBridge).toHaveBeenCalledWith("ws://127.0.0.1:9000");
+  test("ignores addresses in the URL", () => {
+    load("http://localhost:7900/?localUrl=evil.test:9000");
+    expect(createBridge).toHaveBeenCalledWith("ws://localhost:7900");
   });
 
   test("shows status, totals and per-second speeds", () => {
