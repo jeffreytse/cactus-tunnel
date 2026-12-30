@@ -9,7 +9,7 @@
 </div>
 
 <h4 align="center">
-  A <a href="https://nodejs.org/" target="_blank"><code>Node.js</code></a> tunnel for extremely restricted environments.
+  Reach the outside world from extremely restricted environments.
 </h4>
 
 <p align="center">
