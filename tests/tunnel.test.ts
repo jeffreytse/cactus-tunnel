@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import { randomBytes } from "crypto";
 import Client from "../src/client";
 import Server from "../src/server";
+import { sleep } from "../src/utils";
 import {
   clientPort,
   connect,
@@ -126,6 +127,64 @@ describe("direct tunnel behavior", () => {
 
     expect(temporary.meta.tcpServer).toBeNull();
     expect(temporary.meta.clients).toEqual([]);
+  });
+
+  test("holds back a fast target while the local side doesn't read", async () => {
+    let sent = 0;
+    const chunk = Buffer.alloc(64 * 1024);
+    const flood = await startTarget((socket) => {
+      const write = () => {
+        let more = true;
+        while (more && !socket.destroyed) {
+          more = socket.write(chunk);
+          sent += chunk.length;
+        }
+      };
+      socket.on("drain", write);
+      write();
+    });
+    const flooded = await startClient(serverPort(), flood.port);
+    const socket = await connect(clientPort(flooded));
+    try {
+      socket.pause();
+      await waitFor(async () => {
+        const before = sent;
+        await sleep(500);
+        return sent > 0 && sent === before;
+      }, "target to be held back");
+      // what the buffers of the system and the tunnel take
+      expect(sent).toBeLessThan(100 * 1024 * 1024);
+      socket.destroy();
+      await waitFor(() => flood.sockets.size === 0, "target disconnect");
+    } finally {
+      // closing the client waits for its connections to be read
+      socket.destroy();
+      await stop(flooded);
+      await flood.close();
+    }
+  });
+
+  test("delivers everything to a slow reader after the target hangs up", async () => {
+    const payload = randomBytes(8 * 1024 * 1024);
+    const download = await startTarget((socket) => socket.end(payload));
+    const downloader = await startClient(serverPort(), download.port);
+    try {
+      const socket = await connect(clientPort(downloader));
+      const chunks: Buffer[] = [];
+      socket.pause();
+      await sleep(500);
+      socket.on("data", (chunk) => {
+        chunks.push(chunk);
+        socket.pause();
+        setTimeout(() => socket.resume(), 1);
+      });
+      socket.resume();
+      await new Promise((resolve) => socket.once("close", resolve));
+      expect(Buffer.concat(chunks).equals(payload)).toBe(true);
+    } finally {
+      await stop(downloader);
+      await download.close();
+    }
   });
 
   test("creating a new proxy server replaces the previous one", async () => {

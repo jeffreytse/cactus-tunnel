@@ -1,14 +1,14 @@
 import { createConnection } from "net";
 import http from "http";
-import pump from "pump";
-import { WebsocketRequestHandler } from "express-ws";
-import WebSocketStream from "websocket-stream";
 import { assignDeep, parseConnStr } from "./utils";
 import { createLogger, LoggerOptions } from "./logger";
 import {
+  closeTunnelStream,
+  createTunnelStream,
   createWebServer,
   HostAddressInfo,
   WebServer,
+  WebSocketHandler,
   logger as coreLogger,
 } from "./core";
 import winston from "winston";
@@ -23,7 +23,7 @@ export interface IServer {
   options: ServerOptions;
   logger: winston.Logger;
   app: WebServer | null;
-  wsTunnelRequestHandler: WebsocketRequestHandler;
+  wsTunnelRequestHandler: WebSocketHandler;
   close(callback?: (err?: Error) => void): void;
   create(opt: ServerOptions): void;
 }
@@ -47,13 +47,13 @@ class Server {
     this.create(options);
   }
 
-  wsTunnelRequestHandler: WebsocketRequestHandler = (ws, req) => {
+  wsTunnelRequestHandler: WebSocketHandler = (ws, req) => {
     const remoteIP = req.headers["x-forwarded-for"] || req.socket.remoteAddress;
     this.logger.info(`client request from: ${remoteIP}`);
 
     ws.on("error", (err: Error) => this.logger.error(err.message));
 
-    const tunnelInfo = parseConnStr(req.url);
+    const tunnelInfo = parseConnStr(req.url || "");
 
     if (!tunnelInfo) {
       this.logger.error("invalid tunnel info!");
@@ -62,10 +62,7 @@ class Server {
     }
 
     // convert client ws instance to stream
-    const client = WebSocketStream(ws, {
-      binary: true,
-      highWaterMark: 1024 * 1024,
-    });
+    const client = createTunnelStream(ws);
 
     this.logger.info(
       "connecting to remote target: " +
@@ -92,20 +89,12 @@ class Server {
         if (err) this.logger.error(err.message);
       })
       .on("close", () => {
-        client.end(() => client.destroy());
+        closeTunnelStream(client);
         this.logger.info("remote connection closed!");
       });
 
-    const pipe = () => {
-      const onStreamError: pump.Callback = (err) => {
-        if (err) this.logger.error(err);
-      };
-
-      pump(client, remote, onStreamError);
-      pump(remote, client, onStreamError);
-    };
-
-    pipe();
+    client.pipe(remote);
+    remote.pipe(client);
   };
 
   close = (callback?: (err?: Error) => void) => {

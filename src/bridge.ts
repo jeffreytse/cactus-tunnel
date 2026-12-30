@@ -70,7 +70,9 @@ const connectToRemote = (connStr: string) => {
     binary: true,
     perMessageDeflate: false,
     highWaterMark: 1024 * 1024,
-  });
+    // check a full send buffer often, as it can drain within milliseconds
+    browserBufferTimeout: 10,
+  } as WebSocketStream.Options);
 
   server
     .on("connect", () => {
