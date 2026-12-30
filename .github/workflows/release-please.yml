@@ -1,0 +1,183 @@
+name: release-please
+
+# Run by hand (Actions -> release-please -> Run workflow, or
+# `gh workflow run release-please.yml [-f version=X.Y.Z]`), it opens or
+# updates a "chore(main): release X.Y.Z" pull request with the next version
+# (from the Conventional Commits on main since the last release, or the
+# version given), its CHANGELOG.md entry and the bump of package.json.
+# Nothing opens one on its own. Merging that pull request (a push to main)
+# tags the release and publishes it on GitHub and npm, then merges main back
+# into develop.
+# See CONTRIBUTING.md.
+
+on:
+  push:
+    branches: [main]
+  # (opens or updates the release pull request)
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release as this version (e.g. 1.0.0). Leave empty for the next version worked out from the commits.
+        type: string
+        required: false
+
+permissions: {}
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      version: ${{ steps.release.outputs.version }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      # release-please (with a manifest) takes a chosen version from a
+      # commit's Release-As footer: add an empty one to main
+      - name: Choose the version
+        if: github.event_name == 'workflow_dispatch' && inputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          REPO: ${{ github.repository }}
+          BRANCH: main
+        run: |
+          VERSION=${VERSION#v}
+          if ! printf '%s' "$VERSION" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::Not a version (X.Y.Z): $VERSION"
+            exit 1
+          fi
+          head=$(gh api "repos/$REPO/git/ref/heads/$BRANCH" --jq .object.sha)
+          tree=$(gh api "repos/$REPO/git/commits/$head" --jq .tree.sha)
+          commit=$(gh api "repos/$REPO/git/commits" --jq .sha \
+            -f message="chore: release $VERSION"$'\n\n'"Release-As: $VERSION" \
+            -f tree="$tree" -f "parents[]=$head")
+          gh api -X PATCH "repos/$REPO/git/refs/heads/$BRANCH" -f sha="$commit" >/dev/null
+          echo "Release as $VERSION ($commit)"
+
+      - uses: googleapis/release-please-action@v5
+        id: release
+        with:
+          # A token other than GITHUB_TOKEN lets the release pull request run
+          # the tests. Without the secret they run before publishing to npm.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          # (not the default branch, which is develop)
+          target-branch: main
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          # A push only publishes a release pull request just merged: the
+          # pull request itself is opened by hand, when releasing
+          skip-github-pull-request: ${{ github.event_name == 'push' }}
+
+  # Rewrites the new release's notes with .github/scripts/release_notes.py;
+  # then polish the introduction and highlights by editing the release (see
+  # CONTRIBUTING.md).
+  release-notes:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Style the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > generated.md
+          python3 .github/scripts/release_notes.py "$TAG" < generated.md > styled.md
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file styled.md
+
+  # Tests and packs the tagged version. It installs the dependencies, so it
+  # is separate from the job that is allowed to publish.
+  package:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: "true"
+      - run: npm test
+        env:
+          NODE_ENV: production
+          PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome-stable
+      - name: Pack
+        env:
+          VERSION: ${{ needs.release-please.outputs.version }}
+        run: |
+          (cd dist && npm pack --pack-destination ..)
+          # fails unless the package has the released version
+          test -f "cactus-tunnel-$VERSION.tgz"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: cactus-tunnel-*.tgz
+          if-no-files-found: error
+
+  # Publishes to https://www.npmjs.com/package/cactus-tunnel without a token,
+  # by trusted publishing: the package's settings on npmjs.com must list this
+  # repository and workflow file (see CONTRIBUTING.md).
+  npm:
+    needs: [release-please, package]
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    env:
+      VERSION: ${{ needs.release-please.outputs.version }}
+    steps:
+      # (trusted publishing needs npm 11.5.1 or later)
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+      - name: Publish
+        run: |
+          if [ -n "$(npm view "cactus-tunnel@$VERSION" version 2>/dev/null)" ]; then
+            echo "npm already has $VERSION."
+            exit 0
+          fi
+          npm publish "./cactus-tunnel-$VERSION.tgz" --ignore-scripts
+
+  # Brings the version bump and the changelog back to develop
+  back-merge:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Merge main into develop
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          if ! gh api "repos/$GITHUB_REPOSITORY/merges" --silent \
+            -f base=develop -f head=main \
+            -f commit_message="chore: merge main into develop after $TAG"; then
+            echo "::error::Could not merge main into develop: merge it by hand."
+            exit 1
+          fi
