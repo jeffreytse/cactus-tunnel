@@ -136,6 +136,35 @@ describe("multiplexer", () => {
     expect(String(await collect(stream))).toBe("still works");
   });
 
+  test("grows the window of a blocked stream, up to 32 MB, unless the receiver stalls", async () => {
+    const [near, far] = createLink();
+    let stream: Duplex | undefined;
+    track(far, { onStream: (s) => (stream = s) });
+    let granted = 0;
+    near.on("data", (data: Buffer) => {
+      for (let i = 0; i < data.length; i += 9 + data.readUInt32BE(i + 5)) {
+        if (data[i] === 4) granted += data.readUInt32BE(i + 9);
+      }
+    });
+    const send = async (data: Buffer) => {
+      near.write(data);
+      await sleep(50);
+    };
+
+    // nobody reads yet, so data piles up
+    await send(frame(2, 1, Buffer.from("a:1")));
+    await send(frame(3, 1, Buffer.alloc(60000)));
+    await send(frame(7, 1));
+    expect(granted).toBe(0);
+
+    stream?.resume();
+    await sleep(50);
+    await send(frame(7, 1));
+    expect(granted).toBe(4 * MB);
+    for (let i = 0; i < 5; i++) await send(frame(7, 1));
+    expect(granted).toBe(28 * MB);
+  });
+
   test("destroying a stream destroys the other end", async () => {
     let far: Duplex | undefined;
     const { client, server } = await connect((stream) => {

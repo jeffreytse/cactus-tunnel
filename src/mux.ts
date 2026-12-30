@@ -16,14 +16,18 @@ enum Frame {
   End,
   /** A stream is gone */
   Reset,
+  /** A stream used up its window, and has to wait */
+  Blocked,
 }
 
 const VERSION = 1;
 const HEADER_SIZE = 9;
 const MAX_PAYLOAD = 64 * 1024;
 // What a stream may send before the receiver takes it. This bounds the memory
-// of a stalled stream, and the speed of one to WINDOW per round trip.
+// of a stalled stream, but also the speed: to one window per round trip. So the
+// window grows while the receiver keeps up.
 const WINDOW = 4 * 1024 * 1024;
+const MAX_WINDOW = 32 * 1024 * 1024;
 const PING_INTERVAL = 10 * 1000;
 const SILENCE_LIMIT = 30 * 1000;
 
@@ -33,6 +37,7 @@ class MuxStream extends Duplex {
   /** Bytes the peer may still send */
   allowance = WINDOW;
   outgoing: { chunk: Buffer; callback: () => void } | null = null;
+  private window = WINDOW;
   private incoming: Buffer[] = [];
   private taken = 0;
   private wanted = false;
@@ -51,6 +56,13 @@ class MuxStream extends Duplex {
   receiveEnd() {
     this.endReceived = true;
     if (this.wanted) this.deliver();
+  }
+
+  /** The peer waits, so let it send more unless it is the receiver's fault. */
+  growWindow() {
+    if (this.incoming.length > 0 || this.window >= MAX_WINDOW) return;
+    this.session.allow(this, this.window);
+    this.window *= 2;
   }
 
   private deliver() {
@@ -202,7 +214,9 @@ export class MuxSession {
       if (!outgoing || (size === 0 && outgoing.chunk.length > 0)) continue;
 
       stream.credit -= size;
+      const isBlocked = stream.credit === 0;
       this.send(Frame.Data, stream.id, outgoing.chunk.subarray(0, size));
+      if (isBlocked) this.send(Frame.Blocked, stream.id);
       if (size < outgoing.chunk.length) {
         outgoing.chunk = outgoing.chunk.subarray(size);
         this.queue.add(stream);
@@ -271,6 +285,9 @@ export class MuxSession {
         }
         stream.credit += payload.readUInt32BE(0);
         if (stream.outgoing) this.schedule(stream);
+        break;
+      case Frame.Blocked:
+        stream.growWindow();
         break;
       case Frame.End:
         stream.receiveEnd();
