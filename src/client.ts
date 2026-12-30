@@ -100,6 +100,29 @@ class Client implements IClient {
 
     let remote: WebSocketStream.WebSocketDuplex | null = null;
 
+    // handle events from the start, as waiting for the bridge can take long
+    local
+      .on("error", (err?: Error) => {
+        if (err) this.logger.error(err?.message);
+      })
+      .on("close", () => {
+        remote?.end(() => remote?.destroy());
+        const index = this.meta.clients.indexOf(local);
+        if (index !== -1) this.meta.clients.splice(index, 1);
+        this.logger.info("local connection closed!");
+      });
+
+    const handleRemoteEvents = (stream: WebSocketStream.WebSocketDuplex) => {
+      stream
+        .on("error", (err?: Error) => {
+          if (err) this.logger.error(err?.message);
+        })
+        .on("close", () => {
+          local.end(() => local.destroy());
+          this.logger.info("remote connection closed!");
+        });
+    };
+
     const connStr = formConnStr(this.options.server, this.options.target);
     this.logger.info(`connecting to remote target: ${connStr}`);
 
@@ -110,6 +133,7 @@ class Client implements IClient {
         this.logger.info("waiting for the bridge ctrl and data tunnel...");
         while (!this.meta.bridge.ctrl || !this.meta.bridge.data) {
           await sleep(50);
+          if (local.destroyed) return;
         }
       }
 
@@ -117,6 +141,8 @@ class Client implements IClient {
         binary: true,
         highWaterMark: 1024 * 1024,
       });
+
+      handleRemoteEvents(remote);
 
       const ctrlData: BridgeCtrlData = {
         type: "connect",
@@ -130,36 +156,19 @@ class Client implements IClient {
       while (this.meta.bridge.status === "waiting") {
         await sleep(50);
       }
+      if (local.destroyed) return;
     } else {
       remote = WebSocketStream(connStr, {
         binary: true,
         perMessageDeflate: false,
         highWaterMark: 1024 * 1024,
       });
+      handleRemoteEvents(remote);
     }
 
     this.meta.clients.push(local);
     local.setNoDelay(true);
     local.setKeepAlive(true, 30000);
-
-    local
-      .on("error", (err?: Error) => {
-        if (err) this.logger.error(err?.message);
-      })
-      .on("close", () => {
-        remote?.end(() => remote?.destroy());
-        this.meta.clients.splice(this.meta.clients.indexOf(local), 1);
-        this.logger.info("local connection closed!");
-      });
-
-    remote
-      .on("error", (err?: Error) => {
-        if (err) this.logger.error(err?.message);
-      })
-      .on("close", () => {
-        local.end(() => local.destroy());
-        this.logger.info("remote connection closed!");
-      });
 
     const pipe = () => {
       const onError: pump.Callback = (err?: Error) => {
@@ -234,6 +243,8 @@ class Client implements IClient {
     this.meta.bridge.origin = req.headers.origin || "";
     this.meta.bridge.status = this.meta.bridge.data ? "waiting" : "preparing";
 
+    ws.on("error", (err: Error) => this.logger.error(err.message));
+
     ws.on("close", () => {
       this.meta.bridge.ctrl = null;
       this.meta.bridge.status = "preparing";
@@ -241,8 +252,14 @@ class Client implements IClient {
     });
 
     ws.on("message", (data: string) => {
-      const ctrlData: BridgeCtrlData = JSON.parse(data);
-      switch (ctrlData.type) {
+      let ctrlData: BridgeCtrlData | null;
+      try {
+        ctrlData = JSON.parse(data);
+      } catch {
+        this.logger.error("invalid bridge ctrl data!");
+        return;
+      }
+      switch (ctrlData?.type) {
         case "connected":
           this.meta.bridge.status = "connected";
           this.logger.info("target tunnel connected!");
@@ -260,6 +277,8 @@ class Client implements IClient {
 
     this.meta.bridge.data = ws;
     this.meta.bridge.status = this.meta.bridge.ctrl ? "waiting" : "preparing";
+
+    ws.on("error", (err: Error) => this.logger.error(err.message));
 
     ws.on("close", () => {
       this.meta.bridge.data = null;
