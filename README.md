@@ -163,6 +163,9 @@ cactus-tunnel client -b ws://<your-tunnel-server>:7800 <your-target>:<port>
 ```
 
 The bridge page opens in your browser. Keep it open, as it relays the traffic.
+It serves up to 120 connections at once, and further ones wait for their turn.
+Chrome or Edge work best: in other browsers a slow receiver can use up the
+memory of the page during large downloads.
 
 **3.** Connect to `localhost:7700` as if it was your target.
 
@@ -293,8 +296,7 @@ Call `client.close()` and `server.close()` to stop them.
 ## 💎 Credits
 
 - [express](https://github.com/expressjs/express) - Fast, unopinionated, minimalist web framework for node.
-- [websocket-stream](https://github.com/maxogden/websocket-stream) - WebSockets with the node stream API.
-- [pump](https://github.com/mafintosh/pump) - Pipe streams together and close all of them if one of them closes.
+- [ws](https://github.com/websockets/ws) - A fast WebSocket client and server.
 - [winston](https://github.com/winstonjs/winston) - A logger for just about everything.
 
 ## 🔫 Contributing
