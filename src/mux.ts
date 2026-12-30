@@ -121,7 +121,10 @@ export class MuxSession {
   private queue = new Set<MuxStream>();
   private congested = false;
   private flushing = false;
-  private rest: Buffer | null = null;
+  /** The start of a frame, until the rest of it arrives */
+  private partial: Buffer[] = [];
+  private partialSize = 0;
+  private neededSize = HEADER_SIZE;
   private lastId = 0;
   private lastReceived = Date.now();
 
@@ -230,7 +233,14 @@ export class MuxSession {
 
   private receive(data: Buffer) {
     this.lastReceived = Date.now();
-    let buffer = this.rest ? Buffer.concat([this.rest, data]) : data;
+    this.partial.push(data);
+    this.partialSize += data.length;
+    // joining the pieces only once keeps frames in many pieces cheap
+    if (this.partialSize < this.neededSize) return;
+
+    let buffer =
+      this.partial.length > 1 ? Buffer.concat(this.partial) : this.partial[0];
+    this.neededSize = HEADER_SIZE;
     while (buffer.length >= HEADER_SIZE && !this.link.destroyed) {
       const length = buffer.readUInt32BE(5);
       if (length > MAX_PAYLOAD) {
@@ -238,7 +248,10 @@ export class MuxSession {
         return;
       }
       const end = HEADER_SIZE + length;
-      if (buffer.length < end) break;
+      if (buffer.length < end) {
+        this.neededSize = end;
+        break;
+      }
       this.handle(
         buffer.readUInt8(0),
         buffer.readUInt32BE(1),
@@ -246,7 +259,8 @@ export class MuxSession {
       );
       buffer = buffer.subarray(end);
     }
-    this.rest = buffer.length > 0 ? buffer : null;
+    this.partial = buffer.length > 0 ? [buffer] : [];
+    this.partialSize = buffer.length;
   }
 
   private handle(type: Frame, id: number, payload: Buffer) {
