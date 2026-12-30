@@ -123,5 +123,26 @@ describe("testing utils functionality", () => {
         parseConnStr(`${server}/tunnel?target=localhost:0`)
       ).toBeUndefined();
     });
+
+    test.each([
+      ["65535", 65535],
+      ["65536", undefined],
+      ["-1", undefined],
+    ])("should only accept a valid port: %s", (port, expected) => {
+      expect(parseConnStr(`/tunnel?target=localhost:${port}`)?.port).toBe(
+        expected
+      );
+    });
+
+    test("should return undefined when hostname is empty", () => {
+      expect(parseConnStr("/tunnel?target=:22")).toBeUndefined();
+    });
+
+    // Known bug: the target is split at every colon.
+    test.failing("should support IPv6 targets", () => {
+      expect(parseConnStr(formConnStr(server, "[::1]:22"))).toMatchObject({
+        port: 22,
+      });
+    });
   });
 });
