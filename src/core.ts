@@ -1,6 +1,6 @@
 import express from "express";
 import http from "http";
-import { createServer, Server } from "net";
+import { createServer, Server, Socket } from "net";
 import path from "path";
 import { Duplex } from "stream";
 import WebSocket, { createWebSocketStream, WebSocketServer } from "ws";
@@ -44,11 +44,20 @@ export const createTunnelStream = (ws: WebSocket): Duplex =>
   createWebSocketStream(ws, { highWaterMark: 256 * 1024 });
 
 /** Close a tunnel stream once the data already written to it is sent. */
-export const closeTunnelStream = (stream: Duplex) => {
+const closeTunnelStream = (stream: Duplex) => {
   // discard what still arrives, or the closing handshake is never read
   stream.unpipe();
   stream.resume();
   stream.end();
+};
+
+/** Carry the data of a socket through a tunnel, until either of them ends. */
+export const joinTunnel = (tunnel: Duplex, socket: Socket) => {
+  const closeSocket = () => socket.end(() => socket.destroy());
+  tunnel.on("end", closeSocket).on("close", closeSocket);
+  socket.on("close", () => closeTunnelStream(tunnel));
+  tunnel.pipe(socket);
+  socket.pipe(tunnel);
 };
 
 const routePath = (url = "/") =>

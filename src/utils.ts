@@ -17,17 +17,30 @@ export const fixAddress = (address: string) => {
   return address.replace("0.0.0.0", "127.0.0.1");
 }
 
-export const formConnStr = (server: string, target: string) => {
+const formTunnelUrl = (server: string) => {
   server = fixAddress(server);
-  target = fixAddress(target);
   server += server.slice(-1) === "/" ? "" : "/";
-  const encodedTarget = encodeURIComponent(target);
-  return `${server}tunnel?target=${encodedTarget}`;
+  return `${server}tunnel`;
 };
+
+export const formConnStr = (server: string, target: string) => {
+  const encodedTarget = encodeURIComponent(fixAddress(target));
+  return `${formTunnelUrl(server)}?target=${encodedTarget}`;
+};
+
+// Servers that can't multiplex miss the target, and close the connection
+export const formMuxConnStr = (server: string) =>
+  `${formTunnelUrl(server)}?mux=1`;
+
+export const isMuxConnStr = (value: string) =>
+  new URL(value, "http://localhost").searchParams.has("mux");
 
 export const parseConnStr = (value: string) => {
   const result = new URL(value || "", "http://localhost");
-  const target = result.searchParams.get("target") || "";
+  return parseTarget(result.searchParams.get("target") || "");
+};
+
+export const parseTarget = (target: string) => {
   const [hostname, port] = target.split(":");
 
   const portNum = parseInt(port);

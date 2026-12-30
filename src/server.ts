@@ -1,12 +1,19 @@
 import { createConnection } from "net";
 import http from "http";
-import { assignDeep, parseConnStr } from "./utils";
+import { Duplex } from "stream";
+import { MuxSession } from "./mux";
+import {
+  assignDeep,
+  isMuxConnStr,
+  parseConnStr,
+  parseTarget,
+} from "./utils";
 import { createLogger, LoggerOptions } from "./logger";
 import {
-  closeTunnelStream,
   createTunnelStream,
   createWebServer,
   HostAddressInfo,
+  joinTunnel,
   WebServer,
   WebSocketHandler,
   logger as coreLogger,
@@ -53,48 +60,48 @@ class Server {
 
     ws.on("error", (err: Error) => this.logger.error(err.message));
 
-    const tunnelInfo = parseConnStr(req.url || "");
+    if (isMuxConnStr(req.url || "")) {
+      new MuxSession(createTunnelStream(ws), {
+        onStream: (stream, target) =>
+          this.connectToTarget(stream, parseTarget(target)),
+      });
+      return;
+    }
 
-    if (!tunnelInfo) {
+    const target = parseConnStr(req.url || "");
+    if (!target) {
       this.logger.error("invalid tunnel info!");
       ws.close();
       return;
     }
+    this.connectToTarget(createTunnelStream(ws), target);
+  };
 
-    // convert client ws instance to stream
-    const client = createTunnelStream(ws);
+  connectToTarget = (
+    client: Duplex,
+    target?: { hostname: string; port: number }
+  ) => {
+    client
+      .on("error", (err: Error) => this.logger.error(err.message))
+      .on("close", () => this.logger.info("client connection closed!"));
 
-    this.logger.info(
-      "connecting to remote target: " +
-        tunnelInfo.hostname +
-        ":" +
-        tunnelInfo.port
-    );
+    if (!target) {
+      this.logger.error("invalid tunnel info!");
+      client.destroy();
+      return;
+    }
 
-    const remote = createConnection(tunnelInfo.port, tunnelInfo.hostname);
+    const { hostname, port } = target;
+    this.logger.info(`connecting to remote target: ${hostname}:${port}`);
+
+    const remote = createConnection(port, hostname);
     remote.setNoDelay(true);
     remote.setKeepAlive(true, 30000);
-
-    client
-      .on("error", (err?: Error) => {
-        if (err) this.logger.error(err.message);
-      })
-      .on("close", () => {
-        remote.end(() => remote.destroy());
-        this.logger.info("client connection closed!");
-      });
-
     remote
-      .on("error", (err?: Error) => {
-        if (err) this.logger.error(err.message);
-      })
-      .on("close", () => {
-        closeTunnelStream(client);
-        this.logger.info("remote connection closed!");
-      });
+      .on("error", (err: Error) => this.logger.error(err.message))
+      .on("close", () => this.logger.info("remote connection closed!"));
 
-    client.pipe(remote);
-    remote.pipe(client);
+    joinTunnel(client, remote);
   };
 
   close = (callback?: (err?: Error) => void) => {

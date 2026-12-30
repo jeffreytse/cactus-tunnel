@@ -4,11 +4,11 @@ import { Server, Socket } from "net";
 import { Duplex } from "stream";
 import WebSocket from "ws";
 import {
-  closeTunnelStream,
   createTcpServer,
   createTunnelStream,
   createWebServer,
   HostAddressInfo,
+  joinTunnel,
   TcpServerOptions,
   WebServer,
   WebServerOptions,
@@ -16,7 +16,14 @@ import {
   logger as coreLogger,
 } from "./core";
 import { BridgeCtrlData } from "./bridge";
-import { sleep, assignDeep, formConnStr, fixAddress } from "./utils";
+import { MuxPool } from "./mux-pool";
+import {
+  sleep,
+  assignDeep,
+  formConnStr,
+  formMuxConnStr,
+  fixAddress,
+} from "./utils";
 import { createLogger, LoggerOptions } from "./logger";
 import net from "net";
 import open from "open";
@@ -31,9 +38,9 @@ type ClientOptions = {
   callback?: (server?: net.Server) => void;
 };
 
-type PendingConnection = {
+type PendingTunnel = {
   connStr: string;
-  attach: (ws: WebSocket) => void;
+  attach: (tunnel: Duplex) => void;
 };
 
 type ClientMeta = {
@@ -42,8 +49,10 @@ type ClientMeta = {
   bridge: {
     ctrl: WebSocket | null;
     origin: string;
-    /** Connections that wait for the bridge to open their data tunnel */
-    pending: Map<string, PendingConnection>;
+    /** Data tunnels that the bridge still has to open */
+    pending: Map<string, PendingTunnel>;
+    /** Links that carry many connections, if the server supports it */
+    pool: MuxPool | null;
   };
   mode: "direct" | "bridge";
 };
@@ -94,6 +103,7 @@ class Client implements IClient {
       ctrl: null,
       origin: "",
       pending: new Map(),
+      pool: null,
     },
     mode: "direct",
   };
@@ -111,42 +121,49 @@ class Client implements IClient {
     const connStr = formConnStr(this.options.server, this.options.target);
     this.logger.info(`connecting to remote target: ${connStr}`);
 
-    const id = randomUUID();
-    let remote: Duplex | null = null;
-
     // handle events from the start, as waiting for the bridge can take long
     local
       .on("error", (err: Error) => this.logger.error(err.message))
       .on("close", () => {
-        this.meta.bridge.pending.delete(id);
-        if (remote) closeTunnelStream(remote);
         const index = this.meta.clients.indexOf(local);
         if (index !== -1) this.meta.clients.splice(index, 1);
         this.logger.info("local connection closed!");
       });
 
-    const attach = (ws: WebSocket) => {
-      remote = createTunnelStream(ws);
+    const attach = (remote: Duplex) => {
       remote
         .on("error", (err: Error) => this.logger.error(err.message))
-        .on("close", () => {
-          local.end(() => local.destroy());
-          this.logger.info("remote connection closed!");
-        });
-      remote.pipe(local);
-      local.pipe(remote);
+        .on("close", () => this.logger.info("remote connection closed!"));
+      joinTunnel(remote, local);
     };
 
-    // handle connection according to proxy mode
-    if (this.meta.mode === "bridge") {
-      this.meta.bridge.pending.set(id, { connStr, attach });
-      this.requestDataTunnel(id, connStr);
-    } else {
-      attach(new WebSocket(connStr, { perMessageDeflate: false }));
+    const { pool } = this.meta.bridge;
+    if (!pool) {
+      const ws = new WebSocket(connStr, { perMessageDeflate: false });
+      attach(createTunnelStream(ws));
+      return;
     }
+
+    pool.acquire((session) => {
+      if (local.destroyed) return;
+      if (session) {
+        attach(session.open(fixAddress(this.options.target)));
+        return;
+      }
+      const id = this.requestTunnel(connStr, attach);
+      local.on("close", () => this.meta.bridge.pending.delete(id));
+    });
   };
 
-  requestDataTunnel = (id: string, connStr: string) => {
+  /** Have the bridge open a data tunnel, now or once it is connected. */
+  requestTunnel = (connStr: string, attach: PendingTunnel["attach"]) => {
+    const id = randomUUID();
+    this.meta.bridge.pending.set(id, { connStr, attach });
+    this.sendRequest(id, connStr);
+    return id;
+  };
+
+  sendRequest = (id: string, connStr: string) => {
     const { ctrl } = this.meta.bridge;
     if (!ctrl) {
       this.logger.info("waiting for the bridge...");
@@ -217,9 +234,7 @@ class Client implements IClient {
     });
 
     this.logger.info("bridge ctrl tunnel connected!");
-    bridge.pending.forEach(({ connStr }, id) =>
-      this.requestDataTunnel(id, connStr)
-    );
+    bridge.pending.forEach(({ connStr }, id) => this.sendRequest(id, connStr));
   };
 
   dataHandler: WebSocketHandler = (ws, req) => {
@@ -227,15 +242,15 @@ class Client implements IClient {
 
     const { pending } = this.meta.bridge;
     const id = new URL(req.url || "", "http://localhost").searchParams.get("id");
-    const connection = pending.get(id || "");
-    if (!id || !connection) {
+    const tunnel = pending.get(id || "");
+    if (!id || !tunnel) {
       this.logger.error("unknown bridge data tunnel!");
       ws.close();
       return;
     }
 
     pending.delete(id);
-    connection.attach(ws);
+    tunnel.attach(createTunnelStream(ws));
     this.logger.info("bridge data tunnel connected!");
   };
 
@@ -287,6 +302,9 @@ class Client implements IClient {
 
   close = (callback?: (err?: Error) => void) => {
     this.logger.info("tunnel client is closing...");
+    // the web server waits for its open connections
+    this.meta.bridge.pool?.close();
+    this.meta.bridge.ctrl?.terminate();
     const cb = (err?: Error) => {
       this.logger.info("tunnel client closed!");
       callback && callback(err);
@@ -315,6 +333,9 @@ class Client implements IClient {
 
     if (opt.bridge) {
       this.meta.mode = "bridge";
+      this.meta.bridge.pool = new MuxPool((use) =>
+        this.requestTunnel(formMuxConnStr(this.options.server), use)
+      );
     }
 
     this.createProxyServer({

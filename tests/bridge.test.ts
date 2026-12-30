@@ -84,7 +84,10 @@ describe("browser side of the bridge", () => {
     });
 
     await waitFor(() => client.isBridgeOpened(), "bridge");
-    await waitFor(() => fakeWindow.bridgeMeta.status === "waiting", "status");
+    await waitFor(
+      () => fakeWindow.bridgeMeta.status === "connected",
+      "links to the server"
+    );
   });
 
   test("relays data and counts it", async () => {
@@ -98,10 +101,12 @@ describe("browser side of the bridge", () => {
       "connected status"
     );
     await waitFor(
-      () => fakeWindow.bridgeMeta.statics.recv === payload.length,
+      () => fakeWindow.bridgeMeta.statics.recv >= payload.length,
       "recv counter"
     );
-    expect(fakeWindow.bridgeMeta.statics.send).toBe(payload.length);
+    expect(fakeWindow.bridgeMeta.statics.send).toBeGreaterThanOrEqual(
+      payload.length
+    );
     socket.destroy();
     await waitFor(() => target.sockets.size === 0, "target disconnect");
   });
@@ -113,11 +118,10 @@ describe("browser side of the bridge", () => {
     const echoed = await roundTrip(socket, payload);
     expect(echoed.equals(payload)).toBe(true);
     await waitFor(
-      () => fakeWindow.bridgeMeta.statics.recv === before + payload.length,
+      () => fakeWindow.bridgeMeta.statics.recv >= before + payload.length,
       "recv counter"
     );
     socket.destroy();
-    await waitFor(() => fakeWindow.bridgeMeta.status === "waiting", "status");
   });
 
   test("keeps concurrent connections apart", async () => {
@@ -149,9 +153,21 @@ describe("browser side of the bridge", () => {
     );
   });
 
+  test("closes the local connection when the target refuses", async () => {
+    const { target: previous } = client.options;
+    client.options.target = "127.0.0.1:1";
+    try {
+      await waitForClose(await connect(clientPort(client)));
+    } finally {
+      client.options.target = previous;
+    }
+  });
+
   test("closes the local connection when the tunnel server is unreachable", async () => {
     await waitFor(() => client.isBridgeOpened(), "bridge");
     const { server: url } = client.options;
+    // lose the links that are already open
+    client.meta.bridge.pool?.close();
     client.options.server = "ws://127.0.0.1:1";
     try {
       await waitForClose(await connect(clientPort(client)));
