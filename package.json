@@ -10,7 +10,6 @@
   "files": [
     "bin",
     "src",
-    "views",
     "public/img",
     "public/css/*.css",
     "public/js/*.js",
