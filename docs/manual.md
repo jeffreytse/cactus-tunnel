@@ -25,7 +25,7 @@ cactus-tunnel <command> [options]
 
 <Unreleased since="0.5.0">
 
-The secret, the protocol and the proxy. Version 0.4.0 ignores their variables, and
+Several servers, the secret, the protocol and the proxy. Version 0.4.0 ignores their variables, and
 doesn't know the options.
 
 </Unreleased>
@@ -40,7 +40,7 @@ cactus-tunnel client [options] <server> <target>
 
 | Argument | Description |
 |----------|-------------|
-| `server` | Tunnel server WebSocket URL (e.g. `ws://host:7800`). |
+| `server` | Tunnel server URL (e.g. `ws://host:7800`), or [several](#several-servers) separated by commas. |
 | `target` | Target host and port to connect to (e.g. `ssh-server:22`). |
 
 ### Options
@@ -74,6 +74,19 @@ cactus-tunnel client [options] <server> <target>
 ```
 
 Use `-b` to enable it.
+
+### Several servers
+
+If a network blocks one address of your server, another one may still work. Give
+all of them, separated by commas and without spaces:
+
+```
+cactus-tunnel client -b wss://tunnel.example.com,wss://backup.example.net ssh-server:22
+```
+
+The client tries them in this order, and starts with the next one if there is no
+connection after 5 seconds. It stays with the one that worked for as long as that
+does. All of them need the same secret, and have to reach the target.
 
 ### Protocol
 

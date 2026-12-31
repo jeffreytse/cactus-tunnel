@@ -53,6 +53,7 @@ describe("command line options", () => {
       bridge: undefined,
       server: SERVER,
       target: TARGET,
+      proxy: expect.any(Function),
       protocol: "auto",
       logger: { silent: true },
       onProtocol: expect.any(Function),
@@ -142,9 +143,10 @@ describe("command line options", () => {
     run("client", SERVER, TARGET, "--proxy", "option.test:8080");
     // the browser uses its own
     run("client", SERVER, TARGET, "-b", "-nb");
-    expect(
-      Client.mock.calls.map(([options]) => (options as { proxy: string }).proxy)
-    ).toEqual(["http://user:pass@env.test:3128", "option.test:8080", undefined]);
+    const proxies = Client.mock.calls.map(
+      ([options]) => (options as { proxy?: (server: string) => string }).proxy
+    );
+    expect(proxies.map((find) => find?.(SERVER))).toEqual(["http://user:pass@env.test:3128", "option.test:8080", undefined]);
     expect(info).toHaveBeenCalledWith("using the proxy: http://env.test:3128");
     expect(info).toHaveBeenCalledWith(
       "using the proxy: http://option.test:8080"

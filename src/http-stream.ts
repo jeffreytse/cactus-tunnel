@@ -8,7 +8,7 @@ import {
   MAX_SENDING,
 } from "./http-message";
 import { LinkEnd } from "./link-end";
-import { FinalError } from "./protocol";
+import { FinalError, OPEN_LIMIT } from "./protocol";
 import { SocketStream } from "./socket-stream";
 import { sleep } from "./utils";
 
@@ -19,9 +19,11 @@ export type HttpInit = {
   cache: "no-store";
   credentials: "omit";
 };
+/** Also tells if something on the way holds answers back. */
+export type HttpStream = SocketStream & { isHeldBack: () => boolean };
+
 export type HttpFetch = (url: string, init: HttpInit) => Promise<Response>;
 
-const OPEN_LIMIT = 10 * 1000;
 /** The server always has something to say at first, so silence means a proxy
  * that holds an answer back until it is complete. */
 const HELD_BACK_LIMIT = 3 * 1000;
@@ -55,7 +57,7 @@ const parse = (text: string): Partial<HttpOpened & HttpEnd> => {
 export const openHttpStream = (
   connStr: string,
   fetch: HttpFetch = (url, init) => globalThis.fetch(url, init)
-): SocketStream => {
+): HttpStream => {
   const url = connStr.replace(/^ws/, "http");
   const end: LinkEnd = { opened: false, received: false, code: 0, reason: "" };
   const all = new AbortController();
@@ -296,7 +298,10 @@ export const openHttpStream = (
     } catch (err) {
       // it was reached if it told why it refused
       if (err instanceof FinalError) end.opened = end.code > 0;
-      if (!end.opened) end.error = end.error || (err as Error).message;
+      // (browsers don't tell more than "failed to fetch")
+      if (!end.opened && !end.error && !(err instanceof TypeError)) {
+        end.error = (err as Error).message;
+      }
       throw err;
     } finally {
       clearTimeout(timer);
@@ -304,5 +309,10 @@ export const openHttpStream = (
   };
 
   const opened = open();
-  return { opened, end, close: () => finish(0) };
+  return {
+    opened,
+    end,
+    close: () => finish(0),
+    isHeldBack: () => isPolling,
+  };
 };

@@ -16,6 +16,9 @@ The messages below. With version 0.4.0, use `-v`.
 
 ## `can't reach the tunnel server`
 
+In bridge mode, press **Check the connection** on the bridge page first. It tells
+what gets through to the server.
+
 - **The server doesn't run**, or its firewall blocks the port.
 - **Your network blocks it.** Try [port 443 with `wss://`](/how-to/strict-networks).
 - **The certificate isn't trusted.** Open the address of the server in the same

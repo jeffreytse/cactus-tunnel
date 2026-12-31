@@ -1,5 +1,44 @@
 import { humanizeBytes } from "./utils";
 import { createBridge, CustomWindow } from "./bridge";
+import { Check, explainCheck } from "./check";
+
+const showCheck = (check: Check) => {
+  const { host } = new URL(check.url);
+  const item = document.createElement("li");
+  item.textContent = `${host}: ${explainCheck(check)} `;
+  if (!check.websocket && !check.http) {
+    const link = document.createElement("a");
+    link.href = check.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = `Open ${host}`;
+    item.append(link);
+  }
+  return item;
+};
+
+// find out what the network lets through, if connections fail
+const offerCheck = () => {
+  const { bridgeMeta } = window as CustomWindow;
+  const areaEl = document.querySelector<HTMLElement>(".tunnel-check");
+  const buttonEl = document.querySelector<HTMLButtonElement>(".check-btn");
+  const resultsEl = document.querySelector(".check-results");
+  if (!areaEl || !buttonEl || !resultsEl) return;
+  setInterval(() => {
+    if (areaEl.hidden === !bridgeMeta.problem) return;
+    areaEl.hidden = !bridgeMeta.problem;
+    resultsEl.replaceChildren();
+  }, 500);
+  buttonEl.onclick = async () => {
+    buttonEl.disabled = true;
+    buttonEl.textContent = "Checking...";
+    resultsEl.replaceChildren();
+    const checks = await bridgeMeta.check();
+    resultsEl.replaceChildren(...checks.map(showCheck));
+    buttonEl.disabled = false;
+    buttonEl.textContent = "Check again";
+  };
+};
 
 // auto update page info
 const autoUpdatePageInfo = () => {
@@ -65,3 +104,4 @@ const initBridge = () => {
 
 initBridge();
 autoUpdatePageInfo();
+offerCheck();

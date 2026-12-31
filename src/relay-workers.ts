@@ -1,4 +1,3 @@
-import { Protocol } from "./protocol";
 import {
   Relay,
   RelayJob,
@@ -6,12 +5,13 @@ import {
   RelayStatics,
   startRelay,
 } from "./relay";
+import { LinkUsed } from "./server-link";
 import { WorkerEvent, WorkerRequest } from "./relay-worker";
 
 const WORKERS = 4;
 
 type Handlers = {
-  connected: (protocol?: Protocol) => void;
+  connected: (used?: LinkUsed) => void;
   done: (result: RelayResult) => void;
 };
 
@@ -70,9 +70,7 @@ export class RelayWorkers {
       return;
     }
     const handlers = this.jobs.get(event.id);
-    handlers?.connected(
-      event.type === "connected" ? event.protocol : undefined
-    );
+    handlers?.connected(event.type === "connected" ? event.used : undefined);
     if (event.type === "done") {
       this.jobs.delete(event.id);
       handlers?.done({ retry: event.retry, end: event.end });

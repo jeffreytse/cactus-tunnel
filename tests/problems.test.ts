@@ -26,7 +26,7 @@ describe("explaining how a connection ended", () => {
   const explain = (end: object, secret?: string) =>
     explainEnd(
       { opened: true, received: false, code: 1005, reason: "", ...end },
-      { server: SERVER, target: TARGET, secret }
+      { servers: [SERVER, "wss://backup.test"], target: TARGET, secret }
     );
 
   test.each([
@@ -46,13 +46,20 @@ describe("explaining how a connection ended", () => {
     expect(explain({ code: 1006 }, "s3cret")).toBeUndefined();
   });
 
+  test("names every server that was tried", () => {
+    const failures = [{ index: 1, error: "ECONNRESET" }, { index: 0 }];
+    expect(explain({ opened: false, failures })).toMatch(
+      /^can't.*wss:\/\/backup\.test: ECONNRESET Also, can't.*ws:\/\/tunnel\.test: the browser/
+    );
+  });
+
   test("has nothing to say about a normal end", () => {
     expect(explain({})).toBeUndefined();
   });
 
   test("can't control the terminal", () => {
     expect(toPrintable("a\x1b[2J\nb\x9b")).toBe("a?[2J?b?");
-    expect(toPrintable("x".repeat(9999))).toHaveLength(500);
+    expect(toPrintable("x".repeat(9999))).toHaveLength(1000);
   });
 });
 

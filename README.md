@@ -112,6 +112,7 @@ crucial support and say THANK YOU!
 - 📊 Live dashboard with status, uptime, transferred bytes and speed chart.
 - 🌗 Dark, light and system themes for the dashboard.
 - 🧩 Changes to plain HTTP requests by itself where WebSockets are blocked.
+- 🩺 The bridge page checks what your network lets through, if a connection fails.
 - 🔁 The bridge page reconnects to the client automatically.
 - 🔑 Optional shared secret, so that only your clients can use the server.
 - 🧦 Works with SSH as a SOCKS5 proxy.
@@ -226,7 +227,8 @@ cactus-tunnel server [options]
 cactus-tunnel client [options] <server> <target>
 ```
 
-- `<server>` : Tunnel server URL, e.g. `ws://your-tunnel-server:7800`
+- `<server>` : Tunnel server URL, e.g. `ws://your-tunnel-server:7800`, or several
+  separated by commas, to use the first one that works
 - `<target>` : Tunnel target, e.g. `your-linux-ssh-server:22`
 
 | Option | Default | Description |

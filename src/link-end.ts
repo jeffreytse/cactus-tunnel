@@ -8,6 +8,8 @@ export type LinkEnd = {
   reason: string;
   /** Why it could not open. Browsers don't tell. */
   error?: string;
+  /** The same for each server, if several were tried */
+  failures?: { index: number; error?: string }[];
 };
 
 /** The client may not use the server, e.g. as the secrets differ. */
@@ -18,14 +20,23 @@ export const TARGET_FAILED = 1011;
 /** Tell the user why a connection failed. Nothing if it simply ended. */
 export const explainEnd = (
   end: LinkEnd,
-  { server, target, secret }: { server: string; target: string; secret?: string }
+  {
+    servers,
+    target,
+    secret,
+  }: { servers: string[]; target: string; secret?: string }
 ): string | undefined => {
   if (!end.opened) {
-    const why =
-      end.error ||
-      "the browser doesn't tell why. The server may be down, the network may " +
-        "block it, or its certificate may not be trusted.";
-    return `can't reach the tunnel server at ${server}: ${why}`;
+    const failures = end.failures || [{ index: 0, error: end.error }];
+    return failures
+      .map(({ index, error }) => {
+        const why =
+          error ||
+          "the browser doesn't tell why. The server may be down, the network " +
+            "may block it, or its certificate may not be trusted.";
+        return `can't reach the tunnel server at ${servers[index]}: ${why}`;
+      })
+      .join(" Also, ");
   }
   if (end.code === REFUSED) return `refused by the tunnel server: ${end.reason}`;
   if (end.code === TARGET_FAILED) return explainTarget(target, end.reason);
@@ -42,4 +53,4 @@ export const explainTarget = (target: string, reason: string) =>
 
 /** Parts of a message come from elsewhere: keep it from controlling a terminal. */
 export const toPrintable = (message: string) =>
-  message.replace(/[^\x20-\x7e]/g, "?").slice(0, 500);
+  message.replace(/[^\x20-\x7e]/g, "?").slice(0, 1000);

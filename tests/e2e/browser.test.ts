@@ -7,6 +7,7 @@ import {
   test,
 } from "@jest/globals";
 import { randomBytes } from "crypto";
+import http from "http";
 import { Socket } from "net";
 import puppeteer, { Browser, Page } from "puppeteer";
 import pkg from "../../package.json";
@@ -276,7 +277,8 @@ test.each([
       const payload = randomBytes(1024 * 1024);
       const socket = await connect(clientPort(client));
       expect((await roundTrip(socket, payload)).equals(payload)).toBe(true);
-      expect(client.meta.protocol).toBe("http");
+      const [{ known }] = [...client.meta.choices.values()];
+      expect(known).toBe("http");
       socket.destroy();
     } finally {
       await browser.close();
@@ -287,3 +289,79 @@ test.each([
     }
   }
 );
+
+test("the bridge page uses the server that works, and checks each one", async () => {
+  const target = await startTarget();
+  const server = await startServer("s3cret");
+  const serverPort = portOf((server.app as NonNullable<Server["app"]>).server);
+  // a login page, a network that blocks WebSockets, and nothing at all
+  const login = http.createServer((_, res) => res.end("please log in"));
+  await new Promise<void>((resolve) => login.listen(0, "127.0.0.1", resolve));
+  const box = await startMiddlebox(serverPort);
+  Object.assign(box, { sockets: "refuse", holdsBack: true });
+  const ports = [portOf(login), await getFreePort(), box.port, serverPort];
+  const url = (port: number) => `ws://127.0.0.1:${port}`;
+
+  const client = await startClient(1, target.port, true, "s3cret");
+  client.options.server = ports.slice(0, 2).map(url).join(",");
+  const browser = await puppeteer.launch({
+    headless: true,
+    args: process.env.CI ? ["--no-sandbox", "--disable-setuid-sandbox"] : [],
+  });
+  try {
+    const page = await browser.newPage();
+    await page.goto(`http://127.0.0.1:${bridgePort(client)}`);
+    await page.waitForSelector(".tunnel-check:not([hidden])");
+    const problem = await page.$eval(".tunnel-problem", (el) => el.textContent);
+    expect(problem).toContain(url(ports[0]));
+    expect(problem).toContain(url(ports[1]));
+
+    // the page asks again for the servers once it lost the client
+    client.options.server = ports.map(url).join(",");
+    client.meta.bridge.ctrl?.terminate();
+    const known = `window.bridgeMeta.check().then((checks) => checks.length)`;
+    await waitFor(
+      async () => (await page.evaluate(known)) === ports.length,
+      "the servers"
+    );
+    await page.click(".check-btn");
+    await page.waitForSelector(".check-results li");
+    const results = await page.$$eval(".check-results li", (items) =>
+      items.map((item) => ({
+        text: item.textContent,
+        link: item.querySelector("a")?.href,
+      }))
+    );
+    expect(results).toEqual([
+      {
+        text: expect.stringMatching(/something else answers.*log in/),
+        link: `http://127.0.0.1:${ports[0]}/version`,
+      },
+      {
+        text: expect.stringMatching(/nothing answers/),
+        link: `http://127.0.0.1:${ports[1]}/version`,
+      },
+      {
+        text: expect.stringMatching(/plain HTTP. WebSockets.*holds answers/),
+        link: undefined,
+      },
+      {
+        text: expect.stringMatching(/WebSockets and plain HTTP/),
+        link: undefined,
+      },
+    ]);
+
+    const socket = await connect(clientPort(client));
+    await roundTrip(socket, Buffer.from("ping"));
+    socket.destroy();
+    expect(ports.slice(2).map(url)).toContain(client.meta.server);
+    await page.waitForSelector(".tunnel-check", { hidden: true });
+  } finally {
+    await browser.close();
+    await stop(client);
+    await box.close();
+    await new Promise((resolve) => login.close(resolve));
+    await stop(server);
+    await target.close();
+  }
+});

@@ -4,8 +4,8 @@ import http from "http";
 import net from "net";
 import Client from "../src/client";
 import {
+  AllFailed,
   Attempt,
-  BothFailed,
   checkProtocol,
   FinalError,
   pickFirst,
@@ -52,7 +52,8 @@ describe("picking the connection that opens first", () => {
   ) => {
     let other: ReturnType<typeof attempt> | undefined;
     const open = () => (other = makeOther()) as Attempt<string>;
-    const result = await pickFirst<string>(preferred, open, 40).catch(
+    const first = () => preferred as Attempt<string>;
+    const result = await pickFirst<string>([first, open], 40).opened.catch(
       (err: Error) => err
     );
     // let the slower one finish
@@ -71,6 +72,7 @@ describe("picking the connection that opens first", () => {
   test("takes the other one if the preferred one fails or hangs", async () => {
     const result = { result: "b", preferred: true, other: false };
     const failing = attempt(new Error("no"), 1);
+    // (closing one that failed does nothing)
     expect(await pick(failing, () => attempt("b", 1))).toEqual(result);
     expect(await pick(attempt("a", 90), () => attempt("b", 1))).toEqual(result);
   });
@@ -87,17 +89,33 @@ describe("picking the connection that opens first", () => {
     const { result } = await pick(attempt(new Error("a"), 60), () =>
       attempt(new Error("b"), 1)
     );
-    expect(result).toBeInstanceOf(BothFailed);
-    expect((result as BothFailed).message).toBe("a, and b");
+    expect(result).toBeInstanceOf(AllFailed);
+    expect((result as AllFailed).message).toBe("a, b");
   });
 
   test("gives up where the other one can't help", async () => {
     const final = new FinalError("bad certificate");
     expect(await pick(attempt(final, 1), () => attempt("b", 1))).toEqual({
       result: final,
-      preferred: false,
+      preferred: true,
       other: undefined,
     });
+  });
+
+  test("can be given up, also by the time that it opens", async () => {
+    const made = attempt("a", 20);
+    const picked = pickFirst([() => made as Attempt<string>], 40);
+    picked.close();
+    await expect(picked.opened).rejects.toThrow("closed");
+    expect(made.isClosed).toBe(true);
+  });
+
+  test("fails without any way, or with one that throws", async () => {
+    await expect(pickFirst([], 1).opened).rejects.toThrow(AllFailed);
+    const broken = () => {
+      throw new Error("bad url");
+    };
+    await expect(pickFirst([broken], 1).opened).rejects.toThrow("bad url");
   });
 });
 
@@ -191,10 +209,11 @@ describe("the protocol of the client", () => {
     const { client, box, protocols } = await start({ sockets: "refuse" });
     (await ping(client)).destroy();
     box.sockets = "pass";
-    client.meta.recheckAt = 0;
-    (await ping(client)).destroy();
-    await waitFor(() => protocols.length === 2, "the WebSocket");
-    (await ping(client)).destroy();
+    client.getChoice(client.options.server).recheckAt = 0;
+    await waitFor(async () => {
+      (await ping(client)).destroy();
+      return protocols.length === 2;
+    }, "the WebSocket");
     expect(protocols).toEqual(["http", "websocket"]);
   });
 
@@ -326,12 +345,106 @@ describe("the protocol of the client", () => {
       ["refuse", "http"],
     ] as const) {
       box.sockets = sockets;
-      const link = openServerLink(url, "auto");
+      const link = openServerLink([{ url, protocol: "auto" }]);
       await link.opened;
-      expect(link.protocol).toBe(expected);
+      expect(link.getUsed()).toEqual({ index: 0, protocol: expected });
       expect(link.end.opened).toBe(true);
       link.close();
     }
+  });
+});
+
+describe("several servers", () => {
+  const cleanups: (() => Promise<unknown>)[] = [];
+
+  afterEach(async () => {
+    for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+  });
+
+  const start = async (count: number, extra: string[] = []) => {
+    const target = await startTarget();
+    cleanups.push(target.close);
+    const boxes: Middlebox[] = [];
+    for (let i = 0; i < count; i++) {
+      const server = await startServer("s3cret");
+      cleanups.push(() => stop(server));
+      const { server: web } = server.app as NonNullable<Server["app"]>;
+      boxes.push(await startMiddlebox(portOf(web)));
+      cleanups.push(boxes[i].close);
+    }
+    const urls = [...extra, ...boxes.map(({ port }) => `ws://${HOST}:${port}`)];
+    const used: string[] = [];
+    const problems: string[] = [];
+    const client = await new Promise<Client>((resolve) => {
+      const created: Client = new Client({
+        listen: { port: 0, hostname: HOST },
+        server: urls.join(" , "),
+        target: `${HOST}:${target.port}`,
+        secret: "s3cret",
+        onProtocol: (name, url) => used.push(`${name} ${url}`),
+        onProblem: (message) => problems.push(message),
+        callback: () => resolve(created),
+      });
+    });
+    cleanups.push(() => stop(client));
+    const ping = async () => {
+      const socket = await connect(clientPort(client));
+      expect(String(await roundTrip(socket, Buffer.from("ping")))).toBe("ping");
+      return socket;
+    };
+    return { client, boxes, urls, used, problems, ping };
+  };
+
+  test("are tried in order, and the one that works is kept", async () => {
+    const dead = `ws://${HOST}:${await getFreePort()}`;
+    const { boxes, urls, used, problems, ping } = await start(2, [
+      "not a url",
+      dead,
+    ]);
+    (await ping()).destroy();
+    (await ping()).destroy();
+    expect(used).toEqual([`websocket ${urls[2]}`]);
+    expect(problems).toEqual([]);
+    expect(boxes[0].upgrades).toBe(2);
+    expect(boxes[1].upgrades).toBe(0);
+  });
+
+  test("replace each other when one stops working", async () => {
+    const { boxes, urls, used, ping } = await start(2);
+    (await ping()).destroy();
+    boxes[1].sockets = "refuse";
+    await boxes[0].close();
+    (await ping()).destroy();
+    (await ping()).destroy();
+    expect(used).toEqual([`websocket ${urls[0]}`, `http ${urls[1]}`]);
+    // it remembers what works with each one
+    expect(boxes[1].upgrades).toBe(1);
+  });
+
+  test("are not held up by one that never answers", async () => {
+    const silent = net.createServer(() => undefined);
+    const sockets = new Set<net.Socket>();
+    silent.on("connection", (socket) => sockets.add(socket));
+    await new Promise<void>((resolve) => silent.listen(0, HOST, resolve));
+    cleanups.push(async () => {
+      sockets.forEach((socket) => socket.destroy());
+      await new Promise((resolve) => silent.close(resolve));
+    });
+    const { ping, urls, used } = await start(1, [
+      `ws://${HOST}:${portOf(silent)}`,
+    ]);
+    (await ping()).destroy();
+    expect(used).toEqual([`websocket ${urls[1]}`]);
+  });
+
+  test("are all named if none works", async () => {
+    const dead = [await getFreePort(), await getFreePort()].map(
+      (port) => `ws://${HOST}:${port}`
+    );
+    const { client, problems } = await start(0, dead);
+    await waitForClose(await connect(clientPort(client)));
+    expect(problems).toHaveLength(1);
+    dead.forEach((url) => expect(problems[0]).toContain(`at ${url}: `));
   });
 });
 
