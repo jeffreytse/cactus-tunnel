@@ -44,13 +44,11 @@ const connect = (stream: SocketStream, protocol: Protocol): Attempt<Opened> =>
   });
 
 const connectServer = ({ url, protocol }: LinkTarget): Attempt<Opened> => {
-  const ways = {
-    websocket: () => connect(openSocketStream(url), "websocket"),
-    http: () => connect(openHttpStream(url), "http"),
-  };
-  return protocol === "auto"
-    ? pickFirst([ways.websocket, ways.http], PROTOCOL_HEAD_START)
-    : ways[protocol]();
+  const websocket = () => connect(openSocketStream(url), "websocket");
+  const http = () => connect(openHttpStream(url), "http");
+  if (protocol === "websocket") return websocket();
+  if (protocol === "http") return http();
+  return pickFirst([websocket, http], PROTOCOL_HEAD_START);
 };
 
 /** Browsers don't tell why a WebSocket failed, but may do for plain HTTP. */
