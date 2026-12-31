@@ -21,23 +21,6 @@ On both machines:
 npm install -g cactus-tunnel
 ```
 
-### Try the next version
-
-To use what is coming before its release, install the preview instead, on both
-machines:
-
-```shell
-npm install -g https://github.com/jeffreytse/cactus-tunnel/releases/download/preview/cactus-tunnel.tgz
-```
-
-It is rebuilt after every change that passes the tests, so it can still have
-rough edges. Run the same command again to update it. To go back to the released
-version:
-
-```shell
-npm install -g cactus-tunnel@latest
-```
-
 ## 2. Start the server
 
 On the machine outside, create a secret and start the server with it:

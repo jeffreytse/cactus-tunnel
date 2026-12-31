@@ -150,14 +150,6 @@ npm install -g cactus-tunnel
 npx cactus-tunnel help
 ```
 
-#### Trying the next version
-
-The preview is rebuilt from `develop` after every change that passes the tests:
-
-```shell
-npm install -g https://github.com/jeffreytse/cactus-tunnel/releases/download/preview/cactus-tunnel.tgz
-```
-
 ## 📚 Usage
 
 **1.** Start the tunnel server on a machine that can reach your target:

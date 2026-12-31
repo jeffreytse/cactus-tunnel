@@ -63,13 +63,6 @@ If staging on npm fails, fix the cause and re-run the failed jobs of that
 workflow run. A version that is already published is skipped. One that is
 already staged can't be staged again until it is rejected.
 
-### Preview
-
-Each push to `develop` that passes the tests replaces the package of the
-[preview](https://github.com/jeffreytse/cactus-tunnel/releases/tag/preview), a
-GitHub prerelease that people can install to try what is coming. This needs no
-approval, and nothing is put on npm.
-
 ### Website
 
 The website is made from the Markdown files in `docs/` by
