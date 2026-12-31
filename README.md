@@ -120,7 +120,7 @@ crucial support and say THANK YOU!
 ## 🧭 How It Works
 
 <p align="center">
-  <img src="https://user-images.githubusercontent.com/9413601/207098540-229261d7-7055-4578-9d27-792269a7b2b6.png" alt="Tunnel Structure" width="100%"/>
+  <img src="docs/how-it-works.svg" alt="Your app connects to the client. In bridge mode the client reaches the server under the firewall, through your browser. In direct mode it goes straight through, if that is allowed. The server connects to the target." width="100%"/>
 </p>
 
 There are two modes. The only difference is who connects to the tunnel server:
