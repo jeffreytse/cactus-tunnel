@@ -103,7 +103,9 @@ describe("command line options", () => {
     (flag) => {
       run("client", SERVER, TARGET, "-b", flag);
       expect(Client).toHaveBeenCalledWith(
-        expect.objectContaining({ bridge: { port: 7900, hostname: "0.0.0.0" } })
+        expect.objectContaining({
+          bridge: { port: 7900, hostname: "127.0.0.1" },
+        })
       );
       expect(autoOpenBridge).not.toHaveBeenCalled();
     }
