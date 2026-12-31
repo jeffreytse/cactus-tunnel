@@ -6,8 +6,8 @@ name: release-please
 # (from the Conventional Commits on main since the last release, or the
 # version given), its CHANGELOG.md entry and the bump of package.json.
 # Nothing opens one on its own. Merging that pull request (a push to main)
-# tags the release and publishes it on GitHub and npm, then merges main back
-# into develop.
+# tags the release, publishes it on GitHub and stages it on npm, then merges
+# main back into develop. A maintainer has to approve the version on npm.
 # See CONTRIBUTING.md.
 
 on:
@@ -135,9 +135,10 @@ jobs:
           path: cactus-tunnel-*.tgz
           if-no-files-found: error
 
-  # Publishes to https://www.npmjs.com/package/cactus-tunnel without a token,
-  # by trusted publishing: the package's settings on npmjs.com must list this
-  # repository and workflow file (see CONTRIBUTING.md).
+  # Stages the package for https://www.npmjs.com/package/cactus-tunnel without
+  # a token, by trusted publishing: the package's settings on npmjs.com must
+  # list this repository and workflow file (see CONTRIBUTING.md). It goes public
+  # once a maintainer approves it with 2FA, so this workflow alone can't publish.
   npm:
     needs: [release-please, package]
     runs-on: ubuntu-latest
@@ -146,21 +147,22 @@ jobs:
     env:
       VERSION: ${{ needs.release-please.outputs.version }}
     steps:
-      # (trusted publishing needs npm 11.5.1 or later)
+      # (staging needs npm 11.15.0 or later, which this Node.js comes with)
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: ^24.22.0
           package-manager-cache: false
       - uses: actions/download-artifact@v8
         with:
           name: package
-      - name: Publish
+      - name: Stage
         run: |
           if [ -n "$(npm view "cactus-tunnel@$VERSION" version 2>/dev/null)" ]; then
             echo "npm already has $VERSION."
             exit 0
           fi
-          npm publish "./cactus-tunnel-$VERSION.tgz" --ignore-scripts
+          npm stage publish "./cactus-tunnel-$VERSION.tgz" --ignore-scripts
+          echo "Approve $VERSION on npmjs.com to publish it (see CONTRIBUTING.md)." >> "$GITHUB_STEP_SUMMARY"
 
   # Brings the version bump and the changelog back to develop
   back-merge:
