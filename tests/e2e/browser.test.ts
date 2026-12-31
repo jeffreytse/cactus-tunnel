@@ -9,10 +9,11 @@ import {
 import { randomBytes } from "crypto";
 import http from "http";
 import { Socket } from "net";
-import puppeteer, { Browser, Page } from "puppeteer";
+import type { Browser, Page } from "puppeteer";
 import pkg from "../../package.json";
 import Client from "../../src/client";
 import Server from "../../src/server";
+import puppeteer from "../browser";
 import {
   bridgePort,
   clientPort,
