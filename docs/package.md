@@ -31,6 +31,12 @@ Call `client.close()` and `server.close()` to stop them.
 
 ## Options
 
+<Unreleased since="0.5.0">
+
+The secret. Version 0.4.0 ignores `CT_SECRET` and doesn't know the option.
+
+</Unreleased>
+
 | Option | Used by | Description |
 | --- | --- | --- |
 | `listen` | both | `port` and `hostname` to listen on |

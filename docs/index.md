@@ -98,6 +98,14 @@ line tool, open source under the MIT license.
 You need Node.js 22 or later on two machines: your own, and one outside that
 can reach your target.
 
+<Unreleased since="0.5.0">
+
+The shared secret and the speeds on this page. Version 0.4.0 ignores `CT_SECRET`
+and serves everyone, so restrict who can reach its port, for example with a
+firewall.
+
+</Unreleased>
+
 ::: code-group
 
 ```shell [Both machines]

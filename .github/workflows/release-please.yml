@@ -164,13 +164,15 @@ jobs:
           npm stage publish "./cactus-tunnel-$VERSION.tgz" --ignore-scripts
           echo "Approve $VERSION on npmjs.com to publish it (see CONTRIBUTING.md)." >> "$GITHUB_STEP_SUMMARY"
 
-  # Brings the version bump and the changelog back to develop
+  # Brings the version bump and the changelog back to develop, and rebuilds the
+  # website, which then stops marking the features of this version as coming
   back-merge:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     steps:
       - name: Merge main into develop
         env:
@@ -183,3 +185,8 @@ jobs:
             echo "::error::Could not merge main into develop: merge it by hand."
             exit 1
           fi
+      # (what a workflow pushes doesn't start other workflows by itself)
+      - name: Rebuild the website
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run docs.yml --repo "$GITHUB_REPOSITORY" --ref develop
