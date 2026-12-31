@@ -24,6 +24,7 @@ describe("config", () => {
   test("can be overridden by environment variables", async () => {
     expect(
       await load({
+        CT_SECRET: "s3cret",
         CT_CLIENT_PORT: "1",
         CT_CLIENT_HOSTNAME: "client.test",
         CT_SERVER_PORT: "2",
@@ -32,6 +33,7 @@ describe("config", () => {
         CT_BRIDGE_HOSTNAME: "bridge.test",
       })
     ).toEqual({
+      secret: "s3cret",
       client: { port: 1, hostname: "client.test" },
       server: { port: 2, hostname: "server.test" },
       bridge: { port: 3, hostname: "bridge.test" },

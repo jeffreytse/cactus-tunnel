@@ -32,6 +32,16 @@ export const formConnStr = (server: string, target: string) => {
 export const formMuxConnStr = (server: string) =>
   `${formTunnelUrl(server)}?mux=1`;
 
+/** What a client with a secret requests in place of a target to multiplex */
+export const MUX_REQUEST = "mux";
+
+// Not a target or mux parameter: a server that knows no secrets has to refuse
+export const formAuthConnStr = (server: string, request: string) =>
+  `${formTunnelUrl(server)}?auth=${encodeURIComponent(request)}`;
+
+export const parseAuthRequest = (value: string) =>
+  new URL(value, "http://localhost").searchParams.get("auth");
+
 export const isMuxConnStr = (value: string) =>
   new URL(value, "http://localhost").searchParams.has("mux");
 

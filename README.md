@@ -111,6 +111,7 @@ crucial support and say THANK YOU!
 - 📊 Live dashboard with status, uptime, transferred bytes and speed chart.
 - 🌗 Dark, light and system themes for the dashboard.
 - 🔁 The bridge page reconnects to the client automatically.
+- 🔑 Optional shared secret, so that only your clients can use the server.
 - 🧦 Works with SSH as a SOCKS5 proxy.
 - ⚙️  Configurable with command line options or environment variables.
 - 📦 Usable as a command line tool or as a Node.js package.
@@ -172,13 +173,37 @@ Leave out `-b` to use direct mode. Use `cactus-tunnel help [command]` to show
 the help, and see the [manual](docs/manual.md) for the full reference.
 
 > [!WARNING]
-> The tunnel server has no authentication: anyone who can reach it can open
-> connections to any target through it. Likewise, anyone who can reach the
-> bridge port of the client can act as the bridge, except for other websites in
-> a browser. Restrict who can access both ports, for example with a firewall.
+> Without a [shared secret](#shared-secret), anyone who can reach the tunnel
+> server can open connections to any target through it. Likewise, anyone who can
+> reach the bridge port of the client can act as the bridge, except for other
+> websites in a browser. Restrict who can access both ports, for example with a
+> firewall.
 >
 > Open the bridge page by IP address, `localhost`, the name of the machine, or
 > the name given with `--bridge-hostname`. It can't connect under other names.
+
+### Shared secret
+
+Set the same secret for the server and the client, and the server refuses
+everyone who doesn't know it:
+
+```shell
+openssl rand -hex 32                    # create one
+export CT_SECRET=<your-secret>          # on both machines
+```
+
+There is also a `--secret` option, but other users of the machine may see it in
+the list of processes. If only one side has a secret, nothing connects. Use `-v`
+to see why a connection was refused.
+
+The client proves that it knows the secret without sending it, so neither the
+network nor the bridge page gets to see it. Use a long random one, as a short
+one can be guessed from a recorded connection.
+
+The secret does not encrypt your data, and doesn't stop someone who can change
+the traffic from taking over a connection. For that, put the server behind a
+reverse proxy with TLS and use a `wss://` URL, or tunnel something that is
+encrypted already, such as SSH.
 
 ### Tunnel server
 
@@ -190,6 +215,7 @@ cactus-tunnel server [options]
 | --- | --- | --- |
 | `-p, --port <port>` | `7800` | Listening port |
 | `-h, --hostname <address>` | `0.0.0.0` | Listening hostname |
+| `-s, --secret <secret>` | none | Only serve clients with this secret |
 | `-v, --verbose` | off | Enable verbose output |
 
 ### Tunnel client
@@ -209,6 +235,7 @@ cactus-tunnel client [options] <server> <target>
 | `-nb, --no-browser` | off | Don't open the browser automatically |
 | `-bp, --bridge-port <port>` | `7900` | Bridge page listening port |
 | `-bh, --bridge-hostname <address>` | `0.0.0.0` | Bridge page listening hostname |
+| `-s, --secret <secret>` | none | Secret of the tunnel server |
 | `-v, --verbose` | off | Enable verbose output |
 
 ### Environment variables
@@ -220,6 +247,8 @@ They change the defaults above, and the command line options override them:
 | Client | `CT_CLIENT_PORT` | `CT_CLIENT_HOSTNAME` |
 | Server | `CT_SERVER_PORT` | `CT_SERVER_HOSTNAME` |
 | Bridge | `CT_BRIDGE_PORT` | `CT_BRIDGE_HOSTNAME` |
+
+`CT_SECRET` sets the secret of both the client and the server.
 
 ## 💡 Examples
 
@@ -280,6 +309,7 @@ const { default: cactusTunnel } = require("cactus-tunnel");
 
 const server = new cactusTunnel.Server({
   listen: { port: 7800, hostname: "0.0.0.0" },
+  secret: process.env.CT_SECRET, // leave out to serve everyone
   logger: { silent: false },
   callback: () => console.info("server is ready"),
 });
@@ -288,6 +318,7 @@ const client = new cactusTunnel.Client({
   listen: { port: 7700, hostname: "127.0.0.1" },
   server: "ws://127.0.0.1:7800",
   target: "your-linux-ssh-server:22",
+  secret: process.env.CT_SECRET,
   // bridge: { port: 7900, hostname: "127.0.0.1" }, // enable bridge mode
   callback: () => console.info("client is ready"),
 });

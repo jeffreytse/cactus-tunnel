@@ -41,6 +41,7 @@ cactus-tunnel client [options] <server> <target>
 | `-nb, --no-browser` | — | — | Disable auto-opening the browser in bridge mode |
 | `-bp, --bridge-port <port>` | `7900` | `CT_BRIDGE_PORT` | Bridge web server listening port |
 | `-bh, --bridge-hostname <address>` | `0.0.0.0` | `CT_BRIDGE_HOSTNAME` | Bridge web server listening hostname |
+| `-s, --secret <secret>` | — | `CT_SECRET` | Secret of the tunnel server. Prefer the variable, as options show up in the list of processes |
 | `-v, --verbose` | `false` | — | Enable verbose logging |
 | `--help` | — | — | Show help |
 
@@ -76,6 +77,7 @@ cactus-tunnel server [options]
 |------|---------|---------|-------------|
 | `-p, --port <port>` | `7800` | `CT_SERVER_PORT` | Listening port |
 | `-h, --hostname <address>` | `0.0.0.0` | `CT_SERVER_HOSTNAME` | Listening hostname |
+| `-s, --secret <secret>` | — | `CT_SECRET` | Only serve clients with this secret. Prefer the variable, as options show up in the list of processes |
 | `-v, --verbose` | `false` | — | Enable verbose logging |
 | `--help` | — | — | Show help |
 
@@ -83,7 +85,7 @@ cactus-tunnel server [options]
 
 ## Environment Variables
 
-Environment variables set default values for all port and hostname options. CLI flags override them.
+Environment variables set default values for the secret and all port and hostname options. CLI flags override them.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
@@ -93,6 +95,7 @@ Environment variables set default values for all port and hostname options. CLI 
 | `CT_SERVER_HOSTNAME` | `0.0.0.0` | Server listening hostname |
 | `CT_BRIDGE_PORT` | `7900` | Bridge web server port |
 | `CT_BRIDGE_HOSTNAME` | `0.0.0.0` | Bridge web server hostname |
+| `CT_SECRET` | — | Secret shared by the client and the server |
 
 ---
 

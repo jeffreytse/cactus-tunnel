@@ -18,6 +18,13 @@ const myParseInt = (value: string) => {
   return parsedValue;
 };
 
+const parseSecret = (value: string) => {
+  if (value === "") {
+    throw new commander.InvalidArgumentError("It must not be empty.");
+  }
+  return value;
+};
+
 program.usage("help [command]");
 
 program
@@ -52,6 +59,12 @@ program
     "tunnel bridge listening hostname",
     config.bridge.hostname
   )
+  // the help shows default values, so don't pass the one from the environment
+  .option(
+    "-s, --secret <secret>",
+    "secret of the tunnel server, better set as CT_SECRET",
+    parseSecret
+  )
   .option("-v, --verbose", "enable verbose output")
   .action((server, target, options) => {
     const client = new cactusTunnel.Client({
@@ -67,6 +80,7 @@ program
         : undefined,
       server,
       target,
+      secret: options.secret ?? config.secret,
       logger: {
         silent: options.verbose ? false : true,
       },
@@ -97,6 +111,12 @@ program
     "tunnel server listening hostname",
     config.server.hostname
   )
+  // the help shows default values, so don't pass the one from the environment
+  .option(
+    "-s, --secret <secret>",
+    "only serve clients with this secret, better set as CT_SECRET",
+    parseSecret
+  )
   .option("-v, --verbose", "enable verbose output")
   .action((options) => {
     new cactusTunnel.Server({
@@ -104,6 +124,7 @@ program
         port: options.port,
         hostname: options.hostname,
       },
+      secret: options.secret ?? config.secret,
       logger: {
         silent: options.verbose ? false : true,
       },

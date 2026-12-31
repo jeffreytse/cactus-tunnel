@@ -87,6 +87,24 @@ describe("command line options", () => {
     }
   );
 
+  test.each([
+    ["client", [SERVER, TARGET], Client],
+    ["server", [], Server],
+  ])("%s takes the secret from an option or CT_SECRET", (name, args, Class) => {
+    const env = process.env;
+    process.env = { ...env, CT_SECRET: "from env" };
+    try {
+      run(name, ...args);
+      run(name, ...args, "-s", "from option");
+    } finally {
+      process.env = env;
+    }
+    expect(Class.mock.calls.map(([options]) => options)).toEqual([
+      expect.objectContaining({ secret: "from env" }),
+      expect.objectContaining({ secret: "from option" }),
+    ]);
+  });
+
   test("server uses defaults", () => {
     run("server");
     expect(Server).toHaveBeenCalledWith({
