@@ -73,6 +73,7 @@
     <a href="#%EF%B8%8F-installation">Install</a> |
     <a href="#-usage">Usage</a> |
     <a href="docs/manual.md">Manual</a> |
+    <a href="https://cactus-tunnel.jeffreytse.net">Website</a> |
     <a href="#-credits">Credits</a> |
     <a href="#-license">License</a>
   </h4>
@@ -147,6 +148,14 @@ npm install -g cactus-tunnel
 
 ```shell
 npx cactus-tunnel help
+```
+
+#### Trying the next version
+
+The preview is rebuilt from `develop` after every change that passes the tests:
+
+```shell
+npm install -g https://github.com/jeffreytse/cactus-tunnel/releases/download/preview/cactus-tunnel.tgz
 ```
 
 ## 📚 Usage

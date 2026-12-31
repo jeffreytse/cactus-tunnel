@@ -130,3 +130,86 @@ jobs:
             commit -qm "Coverage of ${GITHUB_SHA::7}"
           # a single commit, replaced each time
           git push -qf "$REMOTE" badges
+
+  # Packs develop once its tests pass, with a version of its own, such as
+  # 0.5.0-preview.123.g1a2b3c4. It installs the dependencies, so it is separate
+  # from the job that is allowed to publish.
+  preview-package:
+    name: Pack the preview
+    needs: [test, test-macos]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: "true"
+      - name: Pack
+        id: pack
+        run: |
+          npm version minor --no-git-tag-version >/dev/null
+          version="$(jq -r .version package.json)-preview.$GITHUB_RUN_NUMBER.g${GITHUB_SHA::7}"
+          npm version "$version" --no-git-tag-version
+          npm run build
+          (cd dist && npm pack --pack-destination ..)
+          # a fixed name, so that the address of the preview never changes
+          mv "cactus-tunnel-$version.tgz" cactus-tunnel.tgz
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: preview
+          path: cactus-tunnel.tgz
+          if-no-files-found: error
+
+  # Replaces the package in the "preview" prerelease on GitHub. It isn't put on
+  # npm, where a maintainer would have to approve each one.
+  preview:
+    name: Publish the preview
+    needs: preview-package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: preview
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: preview
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.preview-package.outputs.version }}
+        run: |
+          if [ "$(gh api "repos/$GH_REPO/commits/develop" --jq .sha)" != "$GITHUB_SHA" ]; then
+            echo "develop has a newer commit, which publishes its own preview."
+            exit 0
+          fi
+          cat > notes.md <<NOTES
+          The latest state of \`develop\`, for trying what is coming. It passed the tests, but it isn't a release and is replaced with every change.
+
+          Version: \`$VERSION\`
+
+          \`\`\`shell
+          npm install -g https://github.com/$GH_REPO/releases/download/preview/cactus-tunnel.tgz
+          \`\`\`
+
+          To go back to the released version: \`npm install -g cactus-tunnel@latest\`
+          NOTES
+          if gh release view preview >/dev/null 2>&1; then
+            gh release upload preview cactus-tunnel.tgz --clobber
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/preview" -f sha="$GITHUB_SHA" -F force=true --silent
+            gh release edit preview --notes-file notes.md --prerelease
+          else
+            gh release create preview cactus-tunnel.tgz --target "$GITHUB_SHA" \
+              --title "Preview of the next version" --notes-file notes.md --prerelease --latest=false
+          fi
