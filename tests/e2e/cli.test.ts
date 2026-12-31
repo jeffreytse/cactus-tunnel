@@ -96,6 +96,11 @@ describe("command line", () => {
       ["client", "wss://tunnel.test", "ssh.test:22", "-b", "--proxy", "p.test"],
       "--proxy is for direct mode",
     ],
+    [
+      "an unknown protocol",
+      ["client", "wss://tunnel.test", "ssh.test:22", "--protocol", "quic"],
+      "Allowed choices are auto, websocket, http.",
+    ],
     ["a port that is not a number", ["server", "-p", "abc"], "Not a number."],
     ["a missing target", ["client", "ws://a"], "missing required argument"],
     ["an empty secret", ["server", "-s", ""], "It must not be empty."],

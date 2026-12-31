@@ -1,6 +1,7 @@
 import http from "http";
 import net from "net";
 import Client from "../src/client";
+import { ProtocolOption } from "../src/protocol";
 import Server from "../src/server";
 import { sleep } from "../src/utils";
 
@@ -72,7 +73,8 @@ export const startClient = (
   serverPort: number,
   targetPort: number,
   bridge = false,
-  secret?: string
+  secret?: string,
+  protocol?: ProtocolOption
 ): Promise<Client> =>
   new Promise((resolve) => {
     const client: Client = new Client({
@@ -80,10 +82,112 @@ export const startClient = (
       server: `ws://${HOST}:${serverPort}`,
       target: `${HOST}:${targetPort}`,
       secret,
+      protocol,
       ...(bridge ? { bridge: { port: 0, hostname: HOST } } : {}),
       callback: () => resolve(client),
     });
   });
+
+/** Something between the client and the server that gets in the way. */
+export type Middlebox = {
+  port: number;
+  /** What it does with WebSockets */
+  sockets: "pass" | "refuse" | "ignore";
+  /** Hold every answer back until it is complete */
+  holdsBack: boolean;
+  /** Lose one of that many requests or answers */
+  losesEvery: number;
+  requests: number;
+  upgrades: number;
+  close: () => Promise<void>;
+};
+
+export const startMiddlebox = async (serverPort: number): Promise<Middlebox> => {
+  const connections = new Set<net.Socket>();
+  const pass = (req: http.IncomingMessage) =>
+    http.request({
+      host: HOST,
+      port: serverPort,
+      path: req.url,
+      method: req.method,
+      headers: req.headers,
+      agent: false,
+    });
+
+  const web = http.createServer((req, res) => {
+    const isLost = box.losesEvery > 0 && ++box.requests % box.losesEvery === 0;
+    // before the server gets it, or only the answer
+    if (isLost && box.requests % 2 === 0) {
+      req.socket.destroy();
+      return;
+    }
+    if (!box.losesEvery) box.requests++;
+    const onward = pass(req);
+    res.on("close", () => onward.destroy());
+    onward.on("error", () => res.destroy());
+    onward.on("response", (answer) => {
+      answer.on("error", () => res.destroy());
+      if (isLost) {
+        res.writeHead(answer.statusCode || 0, answer.headers);
+        answer.once("data", (data: Buffer) => {
+          res.write(data.subarray(0, data.length / 2));
+          setTimeout(() => res.destroy(), 20);
+        });
+        answer.on("end", () => res.destroy());
+      } else if (box.holdsBack) {
+        const chunks: Buffer[] = [];
+        answer.on("data", (chunk) => chunks.push(chunk));
+        answer.on("end", () => {
+          res.writeHead(answer.statusCode || 0, answer.headers);
+          res.end(Buffer.concat(chunks));
+        });
+      } else {
+        res.writeHead(answer.statusCode || 0, answer.headers);
+        res.flushHeaders();
+        answer.pipe(res);
+      }
+    });
+    req.pipe(onward);
+  });
+  web.on("connection", (socket) => {
+    connections.add(socket);
+    socket.on("close", () => connections.delete(socket));
+  });
+  web.on("upgrade", (req, socket: net.Socket) => {
+    box.upgrades++;
+    socket.on("error", () => socket.destroy());
+    if (box.sockets === "ignore") return;
+    if (box.sockets === "refuse") {
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    const onward = net.connect(serverPort, HOST, () => {
+      const headers = Object.entries(req.headers).map(
+        ([name, value]) => `${name}: ${value}\r\n`
+      );
+      onward.write(`GET ${req.url} HTTP/1.1\r\n${headers.join("")}\r\n`);
+      onward.pipe(socket).pipe(onward);
+    });
+    onward.on("error", () => socket.destroy());
+    socket.on("close", () => onward.destroy());
+  });
+  await new Promise<void>((resolve) => web.listen(0, HOST, resolve));
+
+  const box: Middlebox = {
+    port: portOf(web),
+    sockets: "pass",
+    holdsBack: false,
+    losesEvery: 0,
+    requests: 0,
+    upgrades: 0,
+    close: () =>
+      new Promise((resolve) => {
+        connections.forEach((socket) => socket.destroy());
+        web.close(() => resolve());
+      }),
+  };
+  return box;
+};
 
 export const clientPort = (client: Client): number =>
   portOf(client.meta.tcpServer as net.Server);

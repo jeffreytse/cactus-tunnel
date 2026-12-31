@@ -26,6 +26,10 @@ The messages below. With version 0.4.0, use `-v`.
   If it needs a Windows login, add `-b`. With `403`, it doesn't allow the address
   or the port of the server.
 
+If it says `Plain HTTP failed too`, no protocol gets through. In direct mode, try
+`-b`, as the browser may be allowed to do more. An answer of `404` comes from a
+server of version 0.4.0 or older, which doesn't know plain HTTP. Update it.
+
 ## `refused by the tunnel server`
 
 The secrets differ, or only one side has one. Set the same `CT_SECRET` on both.

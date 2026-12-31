@@ -33,7 +33,7 @@ Call `client.close()` and `server.close()` to stop them.
 
 <Unreleased since="0.5.0">
 
-`secret` and `proxy`. Version 0.4.0 doesn't know them.
+`secret`, `protocol`, `proxy` and `onProtocol`. Version 0.4.0 doesn't know them.
 
 </Unreleased>
 
@@ -44,9 +44,11 @@ Call `client.close()` and `server.close()` to stop them.
 | `target` | client | Host and port to connect to |
 | `bridge` | client | `port` and `hostname` of the bridge page. Enables bridge mode |
 | `secret` | both | [Shared secret](/how-to/security). Leave it out to serve everyone |
+| `protocol` | client | `auto`, `websocket` or `http`. By default, it takes [what works](/manual#protocol) |
 | `proxy` | client | URL of an HTTP proxy for direct mode. The environment isn't used |
 | `logger` | both | `{ silent: false }` prints what happens |
 | `onProblem` | client | Gets a message that tells why connections fail |
+| `onProtocol` | client | Gets `websocket` or `http` once connected, and when that changes |
 | `callback` | both | Runs once it listens |
 
 In bridge mode, `client.getBridgeUrl()` returns the address of the page, and

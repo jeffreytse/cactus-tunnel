@@ -2,6 +2,7 @@ import { createConnection } from "net";
 import http from "http";
 import { Duplex } from "stream";
 import { challengeClient, checkSecret } from "./auth";
+import { HttpSessions } from "./http-session";
 import { REFUSED, TARGET_FAILED } from "./link-end";
 import { MuxSession } from "./mux";
 import {
@@ -57,26 +58,65 @@ class Server {
 
   app: WebServer | null = null;
 
+  /** Links of clients that can't use a WebSocket */
+  httpSessions = new HttpSessions((req, session) => {
+    const remoteIP = this.getAddress(req);
+    this.logger.info(`client request over plain http from: ${remoteIP}`);
+    session.on("error", (err: Error) => this.logger.error(err.message));
+
+    const { secret } = this.options;
+    const request = parseAuthRequest(req.url);
+    const refusal = this.checkRequest(remoteIP, request);
+    if (refusal) return { code: REFUSED, reason: refusal };
+    // everything else would need a link for every connection
+    if (request === null ? !isMuxConnStr(req.url) : request !== MUX_REQUEST) {
+      return { code: REFUSED, reason: "plain http is only for shared links" };
+    }
+    if (secret === undefined) {
+      this.serveMux(session);
+      return;
+    }
+    challengeClient(session, secret, MUX_REQUEST, (isTrusted) => {
+      if (isTrusted) {
+        this.serveMux(session);
+        return;
+      }
+      this.logger.error(`refused ${remoteIP}: wrong secret!`);
+      session.refuse(REFUSED, "wrong secret");
+    });
+  });
+
   constructor(options: ServerOptions) {
     this.create(options);
   }
 
+  getAddress = (req: http.IncomingMessage) =>
+    `${req.headers["x-forwarded-for"] || req.socket.remoteAddress}`;
+
+  /** Either both sides have a secret, or none. Returns what is wrong. */
+  checkRequest = (remoteIP: string, request: string | null) => {
+    const hasSecret = this.options.secret !== undefined;
+    if (hasSecret === (request !== null)) return;
+    const side = hasSecret ? "client" : "server";
+    this.logger.error(`refused ${remoteIP}: the ${side} has no secret!`);
+    return `the ${side} has no secret`;
+  };
+
   wsTunnelRequestHandler: WebSocketHandler = (ws, req) => {
-    const remoteIP = req.headers["x-forwarded-for"] || req.socket.remoteAddress;
+    const remoteIP = this.getAddress(req);
     this.logger.info(`client request from: ${remoteIP}`);
 
     ws.on("error", (err: Error) => this.logger.error(err.message));
 
     const { secret } = this.options;
     const request = parseAuthRequest(req.url || "");
-    if (secret === undefined && request === null) {
-      this.serveOpenly(ws, req.url || "");
+    const refusal = this.checkRequest(remoteIP, request);
+    if (refusal) {
+      ws.close(REFUSED, refusal);
       return;
     }
     if (secret === undefined || request === null) {
-      const side = secret === undefined ? "server" : "client";
-      this.logger.error(`refused ${remoteIP}: the ${side} has no secret!`);
-      ws.close(REFUSED, `the ${side} has no secret`);
+      this.serveOpenly(ws, req.url || "");
       return;
     }
 
@@ -157,6 +197,8 @@ class Server {
 
   close = (callback?: (err?: Error) => void) => {
     this.logger.info("tunnel server is closing...");
+    // the web server waits for its open requests
+    this.httpSessions.close();
     this.app?.server.close((err?: Error) => {
       this.logger.info("tunnel server closed!");
       this.app?.server.unref();
@@ -190,6 +232,12 @@ class Server {
       },
     });
     app.ws("/tunnel", this.wsTunnelRequestHandler);
+    app.post("/tunnel", (req, res) => {
+      this.httpSessions.handle(req, res).catch((err: Error) => {
+        this.logger.error(err.message);
+        res.destroy();
+      });
+    });
 
     this.app = app;
   };

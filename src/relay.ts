@@ -1,8 +1,14 @@
 import { LinkEnd } from "./link-end";
-import { openSocketStream, SocketStream } from "./socket-stream";
+import { Protocol, ProtocolOption } from "./protocol";
+import { openServerLink, ServerLink } from "./server-link";
+import { openSocketStream } from "./socket-stream";
 
 /** What to connect: the data tunnel of the client, and the tunnel server. */
-export type RelayJob = { dataUrl: string; connStr: string };
+export type RelayJob = {
+  dataUrl: string;
+  connStr: string;
+  protocol: ProtocolOption;
+};
 
 export type RelayStatics = { send: number; recv: number };
 
@@ -14,8 +20,8 @@ export type RelayResult = {
 };
 
 export type Relay = {
-  /** Settles once connecting succeeded or failed */
-  connected: Promise<void>;
+  /** Settles once connecting succeeded, with the protocol, or failed */
+  connected: Promise<Protocol | undefined>;
   done: Promise<RelayResult>;
 };
 
@@ -30,10 +36,10 @@ const count = (statics: RelayStatics, name: keyof RelayStatics) =>
 /** Relay between two WebSockets. Runs in a worker, or in the page. */
 export const startRelay = (job: RelayJob, statics: RelayStatics): Relay => {
   const client = openSocketStream(job.dataUrl);
-  let server: SocketStream | undefined;
+  let server: ServerLink | undefined;
 
   const connect = async () => {
-    server = openSocketStream(job.connStr);
+    server = openServerLink(job.connStr, job.protocol);
     return Promise.all([client.opened, server.opened]);
   };
   const streams = connect();
@@ -71,7 +77,7 @@ export const startRelay = (job: RelayJob, statics: RelayStatics): Relay => {
 
   return {
     connected: streams.then(
-      () => undefined,
+      () => server?.protocol,
       () => undefined
     ),
     done: run(),

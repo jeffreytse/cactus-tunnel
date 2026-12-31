@@ -53,7 +53,9 @@ describe("command line options", () => {
       bridge: undefined,
       server: SERVER,
       target: TARGET,
+      protocol: "auto",
       logger: { silent: true },
+      onProtocol: expect.any(Function),
       onProblem: expect.any(Function),
     });
     expect(autoOpenBridge).not.toHaveBeenCalled();
@@ -121,6 +123,16 @@ describe("command line options", () => {
     expect(Class.mock.calls.map(([options]) => options)).toEqual([
       expect.objectContaining({ secret: "from env" }),
       expect.objectContaining({ secret: "from option" }),
+    ]);
+  });
+
+  test("client takes the protocol from an option or CT_PROTOCOL", () => {
+    process.env.CT_PROTOCOL = "http";
+    run("client", SERVER, TARGET);
+    run("client", SERVER, TARGET, "--protocol", "websocket");
+    expect(Client.mock.calls.map(([options]) => options)).toEqual([
+      expect.objectContaining({ protocol: "http" }),
+      expect.objectContaining({ protocol: "websocket" }),
     ]);
   });
 

@@ -4,6 +4,7 @@ import commander from "commander";
 import cactusTunnel from "../src/";
 import config from "../src/config";
 import { findProxy, nameProxy, parseProxy } from "../src/proxy";
+import { checkProtocol, ProtocolOption, PROTOCOLS } from "../src/protocol";
 import pkg from "../package.json";
 
 const program = new commander.Command();
@@ -95,6 +96,15 @@ program
     "secret of the tunnel server, better set as CT_SECRET",
     parseSecret
   )
+  // the help shows default values, but not the one from the environment
+  .addOption(
+    new commander.Option(
+      "--protocol <name>",
+      "how to connect the server, auto takes what works"
+    )
+      .choices(PROTOCOLS)
+      .default(undefined, "auto")
+  )
   .option(
     "--proxy <url>",
     "http proxy for direct mode, better set as HTTPS_PROXY if it has a password",
@@ -103,6 +113,12 @@ program
   .option("-v, --verbose", "enable verbose output")
   .action((server, target, options) => {
     const proxy = getProxy(server, options);
+    const protocol: ProtocolOption = options.protocol ?? config.protocol;
+    try {
+      checkProtocol(protocol);
+    } catch (err) {
+      program.error(`error: CT_PROTOCOL is wrong. ${(err as Error).message}`);
+    }
     const client = new cactusTunnel.Client({
       listen: {
         port: options.port,
@@ -117,11 +133,15 @@ program
       server,
       target,
       proxy,
+      protocol,
       secret: options.secret ?? config.secret,
       logger: {
         silent: options.verbose ? false : true,
       },
-      // (the verbose output has it already)
+      // (the verbose output has them already)
+      onProtocol: options.verbose
+        ? undefined
+        : (name) => console.info(`connected with: ${name}`),
       onProblem: options.verbose
         ? undefined
         : (message) => console.error(`${pkg.name}: ${message}`),

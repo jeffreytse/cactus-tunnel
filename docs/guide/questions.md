@@ -23,7 +23,8 @@ as that tab is open.
 
 ## Does it work behind a company proxy?
 
-Yes, if the proxy lets WebSockets pass. The browser uses its own proxy settings
+Yes, for most of them. Where WebSockets are blocked, it changes to plain HTTP
+requests by itself. The browser uses its own proxy settings
 in bridge mode, and direct mode can use an HTTP proxy too. Put the server on port 443 with a `wss://` address, as shown in
 [Strict networks](/how-to/strict-networks).
 

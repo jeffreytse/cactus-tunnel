@@ -25,8 +25,8 @@ cactus-tunnel <command> [options]
 
 <Unreleased since="0.5.0">
 
-The secret and the proxy. Version 0.4.0 ignores `CT_SECRET` and the proxy
-variables, and doesn't know the options.
+The secret, the protocol and the proxy. Version 0.4.0 ignores their variables, and
+doesn't know the options.
 
 </Unreleased>
 
@@ -54,6 +54,7 @@ cactus-tunnel client [options] <server> <target>
 | `-bp, --bridge-port <port>` | `7900` | `CT_BRIDGE_PORT` | Bridge web server listening port |
 | `-bh, --bridge-hostname <address>` | `0.0.0.0` | `CT_BRIDGE_HOSTNAME` | Bridge web server listening hostname |
 | `-s, --secret <secret>` | — | `CT_SECRET` | Secret of the tunnel server. Prefer the variable, as options show up in the list of processes |
+| `--protocol <name>` | `auto` | `CT_PROTOCOL` | How to connect the server: `auto`, `websocket` or `http`, see [Protocol](#protocol) |
 | `--proxy <url>` | — | `HTTPS_PROXY`, `HTTP_PROXY` | HTTP proxy for direct mode, see [Proxy](#proxy) |
 | `-v, --verbose` | `false` | — | Enable verbose logging |
 | `--help` | — | — | Show help |
@@ -73,6 +74,22 @@ cactus-tunnel client [options] <server> <target>
 ```
 
 Use `-b` to enable it.
+
+### Protocol
+
+You don't have to choose one. The client finds out what works, in both modes:
+
+| Name | What it does |
+|------|--------------|
+| `auto` | Tries a WebSocket. If that fails, or takes longer than 3 seconds, it also tries plain HTTP and takes what connects first |
+| `websocket` | Only uses WebSockets, which are the fastest |
+| `http` | Only uses plain HTTP requests, which more networks let pass |
+
+`auto` remembers that plain HTTP was needed, and checks after 5 minutes if
+WebSockets work by now. It is the address of the server that decides about
+encryption: `wss://` is encrypted with every protocol, and `ws://` with none.
+
+Plain HTTP needs a server newer than version 0.4.0.
 
 ### Proxy
 
@@ -116,7 +133,7 @@ cactus-tunnel server [options]
 
 ## Environment Variables
 
-Environment variables set default values for the secret and all port and hostname options. CLI flags override them.
+Environment variables set default values for the secret, the protocol and all port and hostname options. CLI flags override them.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
@@ -127,6 +144,7 @@ Environment variables set default values for the secret and all port and hostnam
 | `CT_BRIDGE_PORT` | `7900` | Bridge web server port |
 | `CT_BRIDGE_HOSTNAME` | `0.0.0.0` | Bridge web server hostname |
 | `CT_SECRET` | — | Secret shared by the client and the server |
+| `CT_PROTOCOL` | `auto` | How the client connects the server |
 
 ---
 

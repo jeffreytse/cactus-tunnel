@@ -103,7 +103,9 @@ describe("telling why connections fail", () => {
   });
 
   test("a proxy that refuses WebSockets", async () => {
-    const proxy = http.createServer().on("upgrade", (_, socket) => {
+    const refuse = (_: unknown, res: http.ServerResponse) =>
+      res.writeHead(403).end();
+    const proxy = http.createServer(refuse).on("upgrade", (_, socket) => {
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
     });
     await new Promise<void>((resolve) => proxy.listen(0, HOST, resolve));
