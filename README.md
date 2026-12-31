@@ -73,6 +73,7 @@
     <a href="#%EF%B8%8F-installation">Install</a> |
     <a href="#-usage">Usage</a> |
     <a href="docs/manual.md">Manual</a> |
+    <a href="https://cactus-tunnel.jeffreytse.net">Website</a> |
     <a href="#-credits">Credits</a> |
     <a href="#-license">License</a>
   </h4>
