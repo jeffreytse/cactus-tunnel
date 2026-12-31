@@ -237,6 +237,7 @@ cactus-tunnel client [options] <server> <target>
 | `-bp, --bridge-port <port>` | `7900` | Bridge page listening port |
 | `-bh, --bridge-hostname <address>` | `0.0.0.0` | Bridge page listening hostname |
 | `-s, --secret <secret>` | none | Secret of the tunnel server |
+| `--proxy <url>` | from the environment | HTTP proxy for direct mode |
 | `-v, --verbose` | off | Enable verbose output |
 
 ### Environment variables
@@ -250,6 +251,10 @@ They change the defaults above, and the command line options override them:
 | Bridge | `CT_BRIDGE_PORT` | `CT_BRIDGE_HOSTNAME` |
 
 `CT_SECRET` sets the secret of both the client and the server.
+
+Direct mode uses the proxy in `HTTPS_PROXY` for a `wss://` server and the one in
+`HTTP_PROXY` for `ws://`, except for the hosts in `NO_PROXY`. In bridge mode, the
+browser uses its own proxy settings.
 
 ## 💡 Examples
 

@@ -3,6 +3,7 @@
 import commander from "commander";
 import cactusTunnel from "../src/";
 import config from "../src/config";
+import { findProxy, nameProxy, parseProxy } from "../src/proxy";
 import pkg from "../package.json";
 
 const program = new commander.Command();
@@ -23,6 +24,35 @@ const parseSecret = (value: string) => {
     throw new commander.InvalidArgumentError("It must not be empty.");
   }
   return value;
+};
+
+const checkProxy = (value: string) => {
+  try {
+    parseProxy(value);
+  } catch (err) {
+    throw new commander.InvalidArgumentError((err as Error).message);
+  }
+  return value;
+};
+
+/** Direct mode uses the proxy of the option, or else of the environment. */
+const getProxy = (server: string, options: commander.OptionValues) => {
+  if (options.bridgeMode) {
+    if (options.proxy === undefined) return;
+    return program.error(
+      "error: --proxy is for direct mode. In bridge mode, the browser uses its own proxy settings."
+    );
+  }
+  const proxy: string | undefined = options.proxy ?? findProxy(server);
+  if (proxy === undefined) return;
+  try {
+    console.info(`using the proxy: ${nameProxy(proxy)}`);
+  } catch (err) {
+    program.error(
+      `error: can't use the proxy of the environment. ${(err as Error).message}`
+    );
+  }
+  return proxy;
 };
 
 program.usage("help [command]");
@@ -65,8 +95,14 @@ program
     "secret of the tunnel server, better set as CT_SECRET",
     parseSecret
   )
+  .option(
+    "--proxy <url>",
+    "http proxy for direct mode, better set as HTTPS_PROXY if it has a password",
+    checkProxy
+  )
   .option("-v, --verbose", "enable verbose output")
   .action((server, target, options) => {
+    const proxy = getProxy(server, options);
     const client = new cactusTunnel.Client({
       listen: {
         port: options.port,
@@ -80,6 +116,7 @@ program
         : undefined,
       server,
       target,
+      proxy,
       secret: options.secret ?? config.secret,
       logger: {
         silent: options.verbose ? false : true,
