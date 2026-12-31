@@ -13,7 +13,7 @@ Check that you are allowed to tunnel out of a network before you do.
 
 <Unreleased since="0.5.0">
 
-The secret, the proxy of direct mode, and the messages that tell why a connection
+The secret, plain HTTP, the proxy of direct mode, and the messages that tell why a connection
 fails. Version 0.4.0 ignores `CT_SECRET` and serves everyone.
 
 </Unreleased>
@@ -72,7 +72,8 @@ real network:
 | Proxy that closes connections after 20 seconds of silence | Yes |
 | Proxy that decrypts the traffic to inspect it | Yes, but it can read what isn't encrypted by itself, as SSH is |
 | `ws://` on port 7800, where only port 443 is allowed | No, use `wss://` |
-| Proxy that refuses WebSockets | No |
+| Network that refuses WebSockets, or ignores them | Yes, with plain HTTP. The client changes to it by itself |
+| Proxy that holds back what it didn't receive completely | Yes, with plain HTTP, but slower |
 
 If it doesn't work, the client and the bridge page tell
 [what went wrong](/how-to/troubleshooting).

@@ -1,3 +1,4 @@
+import { AgentOptions } from "http";
 import { HttpsProxyAgent } from "https-proxy-agent";
 
 /** An address without a scheme is one of an HTTP proxy, as with other tools. */
@@ -67,22 +68,34 @@ export const findProxy = (
   return get(isSecure ? "https_proxy" : "http_proxy") || get("all_proxy");
 };
 
+/** For requests that the proxy handles itself. */
+export const getProxyHeaders = ({ username, password }: URL) => {
+  if (!username && !password) return {};
+  const login = `${decodeURIComponent(username)}:${decodeURIComponent(password)}`;
+  return {
+    "Proxy-Authorization": `Basic ${Buffer.from(login).toString("base64")}`,
+  };
+};
+
 /**
- * Open one connection through a proxy. An error of the connection only tells
+ * Open connections through a proxy. An error of the connection only tells
  * about the last step, so `explain` adds what the proxy had to do with it.
  */
-export const useProxy = (value: string) => {
-  const agent = new HttpsProxyAgent(parseProxy(value));
+export const useProxy = (value: string, options?: AgentOptions) => {
+  const agent = new HttpsProxyAgent<string>(parseProxy(value), options);
   let refusal = "";
   agent.on(
     "proxyConnect",
     ({ statusCode, statusText }: { statusCode: number; statusText: string }) => {
-      if (statusCode !== 200) refusal = `${statusCode} ${statusText}`.trim();
+      refusal = statusCode === 200 ? "" : `${statusCode} ${statusText}`.trim();
     }
   );
   const name = nameProxy(value);
   return {
     agent,
+    /** Tells if the proxy would refuse any other request as well */
+    isRefused: (isSecure: boolean) =>
+      refusal !== "" && (isSecure || refusal.startsWith("407")),
     explain: (error: string) =>
       refusal
         ? `the proxy ${name} refused: ${refusal}`

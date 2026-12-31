@@ -18,7 +18,8 @@ export const fixAddress = (address: string) => {
 }
 
 export const formTunnelUrl = (server: string) => {
-  server = fixAddress(server);
+  // both work, but only the first one in older browsers
+  server = fixAddress(server).replace(/^http/, "ws");
   server += server.slice(-1) === "/" ? "" : "/";
   return `${server}tunnel`;
 };

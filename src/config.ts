@@ -1,6 +1,8 @@
 const config = {
   // shared by the client and the server
   secret: process.env.CT_SECRET || undefined,
+  /** How to connect the server: auto, websocket or http */
+  protocol: process.env.CT_PROTOCOL || "auto",
   client: {
     port: parseInt(process.env.CT_CLIENT_PORT || "7700"),
     hostname: process.env.CT_CLIENT_HOSTNAME || "127.0.0.1",

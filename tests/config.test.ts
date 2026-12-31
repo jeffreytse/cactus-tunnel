@@ -15,6 +15,7 @@ describe("config", () => {
 
   test("has defaults", async () => {
     expect(await load({})).toEqual({
+      protocol: "auto",
       client: { port: 7700, hostname: "127.0.0.1" },
       server: { port: 7800, hostname: "0.0.0.0" },
       bridge: { port: 7900, hostname: "0.0.0.0" },
@@ -25,6 +26,7 @@ describe("config", () => {
     expect(
       await load({
         CT_SECRET: "s3cret",
+        CT_PROTOCOL: "http",
         CT_CLIENT_PORT: "1",
         CT_CLIENT_HOSTNAME: "client.test",
         CT_SERVER_PORT: "2",
@@ -34,6 +36,7 @@ describe("config", () => {
       })
     ).toEqual({
       secret: "s3cret",
+      protocol: "http",
       client: { port: 1, hostname: "client.test" },
       server: { port: 2, hostname: "server.test" },
       bridge: { port: 3, hostname: "bridge.test" },

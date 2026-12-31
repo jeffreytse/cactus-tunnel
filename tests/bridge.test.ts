@@ -168,7 +168,7 @@ describe("browser side of the bridge", () => {
     await waitFor(() => client.isBridgeOpened(), "bridge");
     const { server: url } = client.options;
     // lose the links that are already open
-    client.meta.bridge.pool?.close();
+    client.meta.pool?.close();
     client.options.server = "ws://127.0.0.1:1";
     // the page asks for the server each time that it connects
     client.meta.bridge.ctrl?.terminate();

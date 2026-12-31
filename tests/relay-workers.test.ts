@@ -21,7 +21,11 @@ const create = () => {
   return new RelayWorkers(() => new FakeWorker() as unknown as Worker);
 };
 // nothing listens on this port
-const job = { dataUrl: "ws://127.0.0.1:1", connStr: "ws://127.0.0.1:1" };
+const job = {
+  dataUrl: "ws://127.0.0.1:1",
+  connStr: "ws://127.0.0.1:1",
+  protocol: "websocket" as const,
+};
 
 describe("relay workers", () => {
   test("spread the relays over four workers", () => {
@@ -37,8 +41,8 @@ describe("relay workers", () => {
     const relay = relays.start(job);
     const [worker] = FakeWorker.all;
     const { id } = worker.requests[0];
-    worker.emit({ type: "connected", id });
-    await relay.connected;
+    worker.emit({ type: "connected", id, protocol: "http" });
+    expect(await relay.connected).toBe("http");
     worker.emit({ type: "statics", statics: { send: 1, recv: 2 } });
     worker.emit({ type: "statics", statics: { send: 10, recv: 20 } });
     worker.emit({ type: "done", id, retry: false });

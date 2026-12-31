@@ -18,9 +18,21 @@ import {
 } from "./core";
 import { answerChallenge, checkSecret } from "./auth";
 import { BridgeCtrlData, BridgeReport, ServerInfo } from "./bridge";
+import { createFetch } from "./http-fetch";
+import { openHttpStream } from "./http-stream";
 import { explainEnd, explainTarget, LinkEnd, toPrintable } from "./link-end";
-import { MuxPool } from "./mux-pool";
+import { MuxSession } from "./mux";
+import { LINKS, MuxPool } from "./mux-pool";
 import { isOwnAddress, isOwnPage } from "./origin";
+import {
+  Attempt,
+  BothFailed,
+  checkProtocol,
+  FinalError,
+  pickFirst,
+  Protocol,
+  ProtocolOption,
+} from "./protocol";
 import { parseProxy, useProxy } from "./proxy";
 import {
   sleep,
@@ -46,7 +58,11 @@ type ClientOptions = {
   bridge?: HostAddressInfo;
   /** HTTP proxy to the server in direct mode. The browser has its own. */
   proxy?: string;
+  /** How to connect the server. By default, it takes what works. */
+  protocol?: ProtocolOption;
   logger?: LoggerOptions;
+  /** Gets told what connections are made with, and when that changes */
+  onProtocol?: (protocol: Protocol) => void;
   /** Gets the reason when connections fail, in words for the user */
   onProblem?: (message: string) => void;
   callback?: (server?: net.Server) => void;
@@ -55,8 +71,20 @@ type ClientOptions = {
 // Connections often fail in quick succession, so don't repeat the reason
 const REPEAT_DELAY = 5 * 1000;
 
+// For how long to go straight to plain HTTP after WebSockets didn't work
+const RECHECK_DELAY = 5 * 60 * 1000;
+
+const OPEN_LIMIT = 30 * 1000;
+
+/** What another protocol would run into as well */
+const isFinal = ({ code = "" }: NodeJS.ErrnoException) =>
+  /^(ENOTFOUND|EAI_AGAIN|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH)$/.test(code) ||
+  /CERT|UNABLE_TO|ERR_TLS/.test(code);
+
 type PendingTunnel = {
   connStr: string;
+  /** Carries many connections. Only that can do without a WebSocket. */
+  isShared: boolean;
   attach: (tunnel: Duplex) => void;
 };
 
@@ -68,9 +96,17 @@ type ClientMeta = {
     origin: string;
     /** Data tunnels that the bridge still has to open */
     pending: Map<string, PendingTunnel>;
-    /** Links that carry many connections, if the server supports it */
-    pool: MuxPool | null;
   };
+  /** Links that carry many connections, if the server supports it */
+  pool: MuxPool | null;
+  /** Makes the requests of direct mode over plain HTTP */
+  http: ReturnType<typeof createFetch> | null;
+  /** Why the last link over plain HTTP could not be opened */
+  httpError: string;
+  /** What worked the last time */
+  protocol: Protocol | null;
+  /** When to try a WebSocket again */
+  recheckAt: number;
   mode: "direct" | "bridge";
   /** Why connections fail, until one works again */
   problem: { message: string; toldAt: number };
@@ -123,8 +159,12 @@ class Client implements IClient {
       ctrl: null,
       origin: "",
       pending: new Map(),
-      pool: null,
     },
+    pool: null,
+    http: null,
+    httpError: "",
+    protocol: null,
+    recheckAt: 0,
     mode: "direct",
     problem: { message: "", toldAt: 0 },
   };
@@ -170,49 +210,219 @@ class Client implements IClient {
     const attachTunnel = (tunnel: Duplex) =>
       this.unlock(tunnel, target, attach);
 
-    const { pool } = this.meta.bridge;
-    if (!pool) {
-      const proxy = this.options.proxy
-        ? useProxy(this.options.proxy)
-        : undefined;
-      const ws = new WebSocket(connStr, {
-        perMessageDeflate: false,
-        agent: proxy?.agent,
-      });
-      keepAlive(ws);
-      const end = { opened: false, received: false, code: 0, reason: "" };
-      let error: string | undefined;
-      ws.on("open", () => (end.opened = true))
-        .on("error", (err: NodeJS.ErrnoException) => {
-          error = err.message || err.code || "";
-          if (proxy) error = proxy.explain(error);
-        })
-        .on("close", (code, reason) => {
-          // who hangs up first doesn't need a reason
-          if (local.destroyed) return;
-          this.handleEnd({ ...end, code, reason: `${reason}`, error });
-        })
-        .once("message", () => (end.received = true));
-      attachTunnel(createTunnelStream(ws));
+    const attachSession = (session: MuxSession) => {
+      if (local.destroyed) return;
+      const stream = session.open(target);
+      stream.on("refused", (reason: string) =>
+        this.setProblem(explainTarget(target, reason))
+      );
+      attach(stream);
+    };
+
+    if (this.meta.mode === "direct") {
+      this.connectDirectly(local, connStr, attachTunnel, attachSession);
       return;
     }
 
-    pool.acquire((session) => {
+    const isHttp = this.usesHttp();
+    this.meta.pool?.acquire((session) => {
       if (local.destroyed) return;
       if (session) {
-        const stream = session.open(target);
-        stream.on("refused", (reason: string) =>
-          this.setProblem(explainTarget(target, reason))
-        );
-        attach(stream);
+        attachSession(session);
+        return;
+      }
+      if (isHttp) {
+        // the page told why
+        this.forgetHttp();
+        local.destroy();
         return;
       }
       this.logger.info(
         "no shared link: the tunnel server is older, unreachable or refused it"
       );
-      const id = this.requestTunnel(connStr, attachTunnel);
+      const id = this.requestTunnel(connStr, false, attachTunnel);
       local.on("close", () => this.meta.bridge.pending.delete(id));
+    }, isHttp);
+  };
+
+  /** Connect the server without a bridge, in the way that works. */
+  connectDirectly = async (
+    local: Socket,
+    connStr: string,
+    attachTunnel: (tunnel: Duplex) => void,
+    attachSession: (session: MuxSession) => void
+  ) => {
+    type Opened = Duplex | MuxSession;
+    let socket: Attempt<Opened> | undefined;
+    let isOpen = false;
+    const openHttp = (): Attempt<Opened> => ({
+      opened: this.acquireHttp(),
+      // it stays for other connections
+      close: () => undefined,
     });
+    const isHttp = this.usesHttp();
+    const open = (): Promise<Opened> => {
+      if (isHttp) return openHttp().opened;
+      socket = this.openWebSocket(connStr, () => local.destroyed);
+      return this.options.protocol === "websocket"
+        ? socket.opened
+        : pickFirst(socket, openHttp);
+    };
+    // (once it is open, it closes after what is left was sent)
+    local.on("close", () => isOpen || socket?.close());
+
+    try {
+      const opened = await open();
+      isOpen = true;
+      if (opened instanceof MuxSession) {
+        this.setProtocol("http");
+        attachSession(opened);
+      } else {
+        this.setProtocol("websocket");
+        attachTunnel(opened);
+      }
+    } catch (err) {
+      if (local.destroyed) return;
+      this.forgetHttp();
+      this.reportFailure(err as Error);
+      local.destroy();
+      return;
+    }
+    if (isHttp) this.recheckWebSocket();
+  };
+
+  reportFailure = (err: Error) => {
+    // (it is empty if the server told why it refused)
+    if (!err.message) return;
+    const error =
+      err instanceof BothFailed
+        ? `${err.first.message}. Plain HTTP failed too: ${err.second.message}. ` +
+          "Bridge mode may still work."
+        : err.message;
+    this.handleEnd({
+      opened: false,
+      received: false,
+      code: 0,
+      reason: "",
+      error,
+    });
+  };
+
+  openWebSocket = (
+    connStr: string,
+    /** Tells if nobody needs it any more, so its end needs no reason */
+    isGone: () => boolean
+  ): Attempt<Duplex> => {
+    const proxy = this.options.proxy
+      ? useProxy(this.options.proxy)
+      : undefined;
+    const ws = new WebSocket(connStr, {
+      perMessageDeflate: false,
+      handshakeTimeout: OPEN_LIMIT,
+      agent: proxy?.agent,
+    });
+    keepAlive(ws);
+    const end = { opened: false, received: false };
+    let error = new Error("closed");
+    const opened = new Promise<Duplex>((resolve, reject) => {
+      ws.on("open", () => {
+        end.opened = true;
+        // at once, as the first message can already be there
+        resolve(createTunnelStream(ws));
+      })
+        .on("error", (err: NodeJS.ErrnoException) => {
+          const message = err.message || err.code || "";
+          // a proxy can still take plain requests that it doesn't connect
+          const isRefused = proxy?.isRefused(/^(wss|https):/.test(connStr));
+          const Type = isFinal(err) || isRefused ? FinalError : Error;
+          error = new Type(proxy ? proxy.explain(message) : message);
+        })
+        .on("close", (code, reason) => {
+          if (!end.opened) reject(error);
+          else if (!isGone()) {
+            this.handleEnd({ ...end, code, reason: `${reason}` });
+          }
+        })
+        .once("message", () => (end.received = true));
+    });
+    return { opened, close: () => ws.terminate() };
+  };
+
+  /** Get the link over plain HTTP that all connections share. */
+  acquireHttp = () =>
+    new Promise<MuxSession>((resolve, reject) => {
+      this.meta.http = this.meta.http || createFetch(this.options.proxy);
+      this.meta.pool =
+        this.meta.pool || new MuxPool(this.openHttpLink, this.countLinks);
+      this.meta.pool.acquire((session) => {
+        if (session) resolve(session);
+        else reject(new Error(this.meta.httpError));
+      }, true);
+    });
+
+  openHttpLink = (use: (link: Duplex) => void) => {
+    const link = openHttpStream(this.getSharedConnStr(), this.meta.http?.fetch);
+    this.meta.httpError = "";
+    link.opened.then(
+      (streams) => {
+        const tunnel = Duplex.fromWeb(
+          streams as unknown as Parameters<typeof Duplex.fromWeb>[0]
+        );
+        tunnel
+          .on("error", (err: Error) => this.logger.error(err.message))
+          .on("close", () => this.handleEnd(link.end));
+        this.unlock(tunnel, MUX_REQUEST, use);
+      },
+      () => {
+        if (link.end.opened) this.handleEnd(link.end);
+        else this.meta.httpError = link.end.error || "failed";
+        const closed = new PassThrough();
+        use(closed);
+        closed.destroy();
+      }
+    );
+  };
+
+  getSharedConnStr = () =>
+    this.options.secret === undefined
+      ? formMuxConnStr(this.options.server)
+      : formAuthConnStr(this.options.server, MUX_REQUEST);
+
+  /** Browsers allow 6 requests at the same time to a server, and a link needs 5. */
+  countLinks = () => (this.usesHttp() ? 1 : LINKS);
+
+  /** Tells if there is no need to try a WebSocket first. */
+  usesHttp = () => {
+    const { protocol = "auto" } = this.options;
+    if (protocol !== "auto") return protocol === "http";
+    return this.meta.protocol === "http";
+  };
+
+  /** Look for the best way again with the next connection. */
+  forgetHttp = () => {
+    if (this.meta.protocol === "http") this.meta.protocol = null;
+  };
+
+  setProtocol = (protocol: Protocol) => {
+    if (this.meta.protocol === protocol) return;
+    this.meta.protocol = protocol;
+    this.meta.recheckAt = Date.now() + RECHECK_DELAY;
+    this.logger.info(`connected with: ${protocol}`);
+    this.options.onProtocol?.(protocol);
+  };
+
+  /** See from time to time if a WebSocket, which is faster, works by now. */
+  recheckWebSocket = () => {
+    if (this.options.protocol === "http") return;
+    if (Date.now() < this.meta.recheckAt) return;
+    this.meta.recheckAt = Date.now() + RECHECK_DELAY;
+    this.openWebSocket(this.getSharedConnStr(), () => true).opened.then(
+      (tunnel) => {
+        tunnel.destroy();
+        this.setProtocol("websocket");
+      },
+      () => undefined
+    );
   };
 
   handleEnd = (end: LinkEnd) => {
@@ -275,14 +485,28 @@ class Client implements IClient {
   };
 
   /** Have the bridge open a data tunnel, now or once it is connected. */
-  requestTunnel = (connStr: string, attach: PendingTunnel["attach"]) => {
+  requestTunnel = (
+    connStr: string,
+    isShared: boolean,
+    attach: PendingTunnel["attach"]
+  ) => {
     const id = randomUUID();
-    this.meta.bridge.pending.set(id, { connStr, attach });
-    this.sendRequest(id, connStr);
+    const tunnel = { connStr, isShared, attach };
+    this.meta.bridge.pending.set(id, tunnel);
+    this.sendRequest(id, tunnel);
     return id;
   };
 
-  sendRequest = (id: string, connStr: string) => {
+  getBridgeProtocol = (): ProtocolOption => {
+    if (this.options.protocol !== "auto" && this.options.protocol) {
+      return this.options.protocol;
+    }
+    return this.usesHttp() && Date.now() < this.meta.recheckAt
+      ? "http"
+      : "auto";
+  };
+
+  sendRequest = (id: string, { connStr, isShared }: PendingTunnel) => {
     const { ctrl } = this.meta.bridge;
     if (!ctrl) {
       this.logger.info("waiting for the bridge...");
@@ -290,7 +514,11 @@ class Client implements IClient {
     }
     const ctrlData: BridgeCtrlData = {
       type: "connect",
-      data: { id, query: connStr.slice(connStr.indexOf("?") + 1) },
+      data: {
+        id,
+        query: connStr.slice(connStr.indexOf("?") + 1),
+        protocol: isShared ? this.getBridgeProtocol() : "websocket",
+      },
     };
     ctrl.send(JSON.stringify(ctrlData));
   };
@@ -370,8 +598,9 @@ class Client implements IClient {
 
     ws.on("message", (message) => {
       try {
-        const { type, data }: BridgeReport = JSON.parse(message.toString());
-        if (type === "end") this.handleEnd(data);
+        const report: BridgeReport = JSON.parse(message.toString());
+        if (report.type === "end") this.handleEnd(report.data);
+        if (report.type === "open") this.setProtocol(report.data);
       } catch {
         this.logger.error("unknown bridge message!");
       }
@@ -379,7 +608,7 @@ class Client implements IClient {
 
     this.logger.info("bridge ctrl tunnel connected!");
     if (this.meta.problem.message) this.sendProblem(ws);
-    bridge.pending.forEach(({ connStr }, id) => this.sendRequest(id, connStr));
+    bridge.pending.forEach((tunnel, id) => this.sendRequest(id, tunnel));
   };
 
   dataHandler: WebSocketHandler = (ws, req) => {
@@ -460,7 +689,8 @@ class Client implements IClient {
   close = (callback?: (err?: Error) => void) => {
     this.logger.info("tunnel client is closing...");
     // the web server waits for its open connections
-    this.meta.bridge.pool?.close();
+    this.meta.pool?.close();
+    this.meta.http?.close();
     this.meta.bridge.ctrl?.terminate();
     const cb = (err?: Error) => {
       this.logger.info("tunnel client closed!");
@@ -479,6 +709,7 @@ class Client implements IClient {
   create = (opt: ClientOptions) => {
     checkSecret(opt.secret);
     if (opt.proxy) parseProxy(opt.proxy);
+    checkProtocol(opt.protocol);
     this.options = assignDeep(this.options, opt) as ClientOptions;
 
     if (this.options.logger?.level !== undefined) {
@@ -492,13 +723,12 @@ class Client implements IClient {
 
     if (opt.bridge) {
       this.meta.mode = "bridge";
-      this.meta.bridge.pool = new MuxPool((use) =>
-        this.requestTunnel(
-          this.options.secret === undefined
-            ? formMuxConnStr(this.options.server)
-            : formAuthConnStr(this.options.server, MUX_REQUEST),
-          (tunnel) => this.unlock(tunnel, MUX_REQUEST, use)
-        )
+      this.meta.pool = new MuxPool(
+        (use) =>
+          this.requestTunnel(this.getSharedConnStr(), true, (tunnel) =>
+            this.unlock(tunnel, MUX_REQUEST, use)
+          ),
+        this.countLinks
       );
     }
 

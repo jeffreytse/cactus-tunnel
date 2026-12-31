@@ -7,7 +7,7 @@ description: How Cactus Tunnel carries TCP over WebSocket through a web browser,
 
 The client listens on a port of your own machine. Whatever connects to it
 comes out at the tunnel server, which connects to your target. In between, the
-data travels over WebSocket.
+data travels over WebSocket, or as plain HTTP requests where that is blocked.
 
 ## Bridge mode and direct mode
 
@@ -33,6 +33,23 @@ doesn't wait for a new WebSocket, and a slow one doesn't hold up the others.
 
 This needs a server newer than version 0.4.0. With an older one every connection
 gets a WebSocket of its own, and at most 120 work at once.
+
+## Where WebSockets are blocked
+
+<Unreleased since="0.5.0">
+
+Plain HTTP. Version 0.4.0 only knows WebSockets.
+
+</Unreleased>
+
+Some networks refuse WebSockets, or let them wait forever. The client notices,
+and changes to plain HTTP by itself: one long download brings the data from the
+server, and small uploads take yours there. If a proxy holds the download back,
+the client asks again and again instead, which is slower. Nothing gets lost if a
+request fails, as both sides count what arrived.
+
+All connections share a single link then. See
+[how to choose a protocol yourself](/manual#protocol).
 
 ## Speed
 

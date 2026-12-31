@@ -111,6 +111,7 @@ crucial support and say THANK YOU!
 - 🚀 Direct mode, when the client can reach the tunnel server by itself.
 - 📊 Live dashboard with status, uptime, transferred bytes and speed chart.
 - 🌗 Dark, light and system themes for the dashboard.
+- 🧩 Changes to plain HTTP requests by itself where WebSockets are blocked.
 - 🔁 The bridge page reconnects to the client automatically.
 - 🔑 Optional shared secret, so that only your clients can use the server.
 - 🧦 Works with SSH as a SOCKS5 proxy.
@@ -237,6 +238,7 @@ cactus-tunnel client [options] <server> <target>
 | `-bp, --bridge-port <port>` | `7900` | Bridge page listening port |
 | `-bh, --bridge-hostname <address>` | `0.0.0.0` | Bridge page listening hostname |
 | `-s, --secret <secret>` | none | Secret of the tunnel server |
+| `--protocol <name>` | `auto` | `websocket`, `http`, or what works |
 | `--proxy <url>` | from the environment | HTTP proxy for direct mode |
 | `-v, --verbose` | off | Enable verbose output |
 
@@ -250,7 +252,8 @@ They change the defaults above, and the command line options override them:
 | Server | `CT_SERVER_PORT` | `CT_SERVER_HOSTNAME` |
 | Bridge | `CT_BRIDGE_PORT` | `CT_BRIDGE_HOSTNAME` |
 
-`CT_SECRET` sets the secret of both the client and the server.
+`CT_SECRET` sets the secret of both the client and the server, and `CT_PROTOCOL`
+the protocol of the client.
 
 Direct mode uses the proxy in `HTTPS_PROXY` for a `wss://` server and the one in
 `HTTP_PROXY` for `ws://`, except for the hosts in `NO_PROXY`. In bridge mode, the

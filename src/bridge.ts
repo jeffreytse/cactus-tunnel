@@ -1,4 +1,5 @@
 import { LinkEnd } from "./link-end";
+import { Protocol, ProtocolOption } from "./protocol";
 import { RelayStatics } from "./relay";
 import { RelayWorkers } from "./relay-workers";
 import { fixAddress } from "./utils";
@@ -17,10 +18,12 @@ export type BridgeCtrlData =
   /** Why connections fail, to show it. Empty once one works. */
   | { type: "problem"; data: string };
 
-/** Tells the client how a connection to the tunnel server ended. */
-export type BridgeReport = { type: "end"; data: LinkEnd };
+/** Tells the client how a connection to the tunnel server was made, or ended. */
+export type BridgeReport =
+  | { type: "open"; data: Protocol }
+  | { type: "end"; data: LinkEnd };
 
-type ConnectRequest = { id: string; query: string };
+type ConnectRequest = { id: string; query: string; protocol: ProtocolOption };
 
 /** What the page gets from `/server`. */
 export type ServerInfo = { tunnelUrl: string };
@@ -66,6 +69,12 @@ const getStatus = (): BridgeStatus => {
   return bridge.connections > 0 ? "connected" : "waiting";
 };
 
+const report = (message: BridgeReport) => {
+  if (bridge.ctrl?.readyState === WebSocket.OPEN) {
+    bridge.ctrl.send(JSON.stringify(message));
+  }
+};
+
 // Every request has its own pair of sockets, so that they can't mix
 const relay = async (clientUrl: string, request: ConnectRequest) => {
   const connStr = `${bridge.tunnelUrl}?${request.query}`;
@@ -75,9 +84,11 @@ const relay = async (clientUrl: string, request: ConnectRequest) => {
   const { connected, done } = bridge.relays.start({
     dataUrl: `${clientUrl}/data?id=${request.id}`,
     connStr,
+    protocol: request.protocol,
   });
 
-  await connected;
+  const protocol = await connected;
+  if (protocol) report({ type: "open", data: protocol });
   bridge.connecting--;
   startNext(clientUrl);
 
@@ -85,10 +96,7 @@ const relay = async (clientUrl: string, request: ConnectRequest) => {
   bridge.connections--;
   startNext(clientUrl);
   logger.info("tunnel closed!");
-  if (end && !retry && bridge.ctrl?.readyState === WebSocket.OPEN) {
-    const report: BridgeReport = { type: "end", data: end };
-    bridge.ctrl.send(JSON.stringify(report));
-  }
+  if (end && !retry) report({ type: "end", data: end });
   // The client still waits: try again, e.g. when other tabs use up the
   // sockets. A client that is gone also closes the ctrl tunnel.
   if (retry) setTimeout(() => enqueue(clientUrl, request), 500);

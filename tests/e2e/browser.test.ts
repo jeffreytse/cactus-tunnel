@@ -20,6 +20,7 @@ import {
   portOf,
   roundTrip,
   startClient,
+  startMiddlebox,
   startServer,
   startTarget,
   stop,
@@ -32,10 +33,11 @@ jest.setTimeout(60000);
 
 // The page relays by itself where it can't have workers.
 describe.each([
-  ["with workers", true, undefined],
-  ["without workers", false, undefined],
-  ["with a secret", true, "s3cret"],
-])("bridge page in a real browser %s", (_, hasWorkers, secret) => {
+  ["with workers", true, undefined, undefined],
+  ["without workers", false, undefined, undefined],
+  ["with a secret", true, "s3cret", undefined],
+  ["over plain http", true, "s3cret", "http"],
+] as const)("bridge page in a real browser %s", (_, hasWorkers, secret, protocol) => {
   let target: TcpTarget;
   let server: Server;
   let client: Client;
@@ -60,7 +62,8 @@ describe.each([
       portOf((server.app as NonNullable<Server["app"]>).server),
       target.port,
       true,
-      secret
+      secret,
+      protocol
     );
     browser = await puppeteer.launch({
       headless: true,
@@ -248,3 +251,39 @@ test("the bridge page tells when the browser can't reach the server", async () =
     await stop(client);
   }
 });
+
+test.each([
+  ["refuses WebSockets", "refuse", false],
+  ["ignores WebSockets", "ignore", false],
+  ["refuses them and holds answers back", "refuse", true],
+] as const)(
+  "the browser changes to plain http if the network %s",
+  async (_, sockets, holdsBack) => {
+    const target = await startTarget();
+    const server = await startServer("s3cret");
+    const box = await startMiddlebox(
+      portOf((server.app as NonNullable<Server["app"]>).server)
+    );
+    Object.assign(box, { sockets, holdsBack });
+    const client = await startClient(box.port, target.port, true, "s3cret");
+    const browser = await puppeteer.launch({
+      headless: true,
+      args: process.env.CI ? ["--no-sandbox", "--disable-setuid-sandbox"] : [],
+    });
+    try {
+      const page = await browser.newPage();
+      await page.goto(`http://127.0.0.1:${bridgePort(client)}`);
+      const payload = randomBytes(1024 * 1024);
+      const socket = await connect(clientPort(client));
+      expect((await roundTrip(socket, payload)).equals(payload)).toBe(true);
+      expect(client.meta.protocol).toBe("http");
+      socket.destroy();
+    } finally {
+      await browser.close();
+      await stop(client);
+      await box.close();
+      await stop(server);
+      await target.close();
+    }
+  }
+);
