@@ -1,38 +1,98 @@
-import { LinkEnd } from "./link-end";
 import { openHttpStream } from "./http-stream";
-import { pickFirst, Protocol, ProtocolOption } from "./protocol";
+import { LinkEnd } from "./link-end";
+import {
+  AllFailed,
+  Attempt,
+  FinalError,
+  limitTime,
+  pickFirst,
+  Protocol,
+  ProtocolOption,
+  PROTOCOL_HEAD_START,
+  SERVER_HEAD_START,
+} from "./protocol";
 import { openSocketStream, SocketStream } from "./socket-stream";
 
-export type ServerLink = SocketStream & {
-  /** What it was opened with, once it is open */
-  readonly protocol: Protocol;
+/** A tunnel server, and what to connect it with */
+export type LinkTarget = { url: string; protocol: ProtocolOption };
+
+/** Which of the targets a link was made to, and what with */
+export type LinkUsed = { index: number; protocol: Protocol };
+
+export type ServerLink = SocketStream & { getUsed: () => LinkUsed | undefined };
+
+type Streams = SocketStream["opened"] extends Promise<infer T> ? T : never;
+type Opened = { protocol: Protocol; stream: SocketStream; streams: Streams };
+
+/** The server was reached, but refused. */
+class Refused extends FinalError {
+  constructor(readonly end: LinkEnd) {
+    super(end.reason);
+  }
+}
+
+const connect = (stream: SocketStream, protocol: Protocol): Attempt<Opened> =>
+  limitTime({
+    opened: stream.opened.then(
+      (streams) => ({ protocol, stream, streams }),
+      () => {
+        if (stream.end.opened) throw new Refused(stream.end);
+        throw new Error(stream.end.error || "");
+      }
+    ),
+    close: stream.close,
+  });
+
+const connectServer = ({ url, protocol }: LinkTarget): Attempt<Opened> => {
+  const ways = {
+    websocket: () => connect(openSocketStream(url), "websocket"),
+    http: () => connect(openHttpStream(url), "http"),
+  };
+  return protocol === "auto"
+    ? pickFirst([ways.websocket, ways.http], PROTOCOL_HEAD_START)
+    : ways[protocol]();
 };
 
-/** Connect the tunnel server from the browser, in the way that works. */
-export const openServerLink = (
-  url: string,
-  option: ProtocolOption
-): ServerLink => {
-  if (option === "http") return { ...openHttpStream(url), protocol: option };
-  const socket = openSocketStream(url);
-  if (option === "websocket") return { ...socket, protocol: option };
+/** Browsers don't tell why a WebSocket failed, but may do for plain HTTP. */
+const getReason = (err: Error): string | undefined =>
+  (err instanceof AllFailed ? err.errors : [err])
+    .map(({ message }) => message)
+    .filter(Boolean)
+    .pop();
 
-  let http: SocketStream | undefined;
-  const openHttp = () => (http = openHttpStream(url));
-  const getUsed = () => (http?.end.opened ? http : socket);
+/** Connect a tunnel server from the browser, in the way that works. */
+export const openServerLink = (targets: LinkTarget[]): ServerLink => {
+  const attempt = pickFirst(
+    targets.map((target, index) => () => {
+      const { opened, close } = connectServer(target);
+      return { opened: opened.then((link) => ({ index, link })), close };
+    }),
+    SERVER_HEAD_START
+  );
+  let used: { index: number; link: Opened } | undefined;
+  let end: LinkEnd = { opened: false, received: false, code: 0, reason: "" };
+
   return {
-    opened: pickFirst(socket, openHttp),
-    get protocol(): Protocol {
-      return http && getUsed() === http ? "http" : "websocket";
+    opened: attempt.opened.then(
+      (opened) => {
+        used = opened;
+        return opened.link.streams;
+      },
+      (err: Error) => {
+        if (err instanceof Refused) end = err.end;
+        else if (err instanceof AllFailed) {
+          end.failures = err.errors.map((error, index) => ({
+            index,
+            error: getReason(error),
+          }));
+        }
+        throw err;
+      }
+    ),
+    getUsed: () => used && { index: used.index, protocol: used.link.protocol },
+    get end() {
+      return used ? used.link.stream.end : end;
     },
-    get end(): LinkEnd {
-      const { end } = getUsed();
-      // browsers don't tell more than that about either
-      return end.opened || !http ? end : { ...end, error: http.end.error };
-    },
-    close: () => {
-      socket.close();
-      http?.close();
-    },
+    close: () => (used ? used.link.stream.close() : attempt.close()),
   };
 };

@@ -1,10 +1,10 @@
-import { Protocol } from "./protocol";
 import { RelayJob, RelayResult, RelayStatics, startRelay } from "./relay";
+import { LinkUsed } from "./server-link";
 
 export type WorkerRequest = RelayJob & { id: number };
 
 export type WorkerEvent =
-  | { type: "connected"; id: number; protocol?: Protocol }
+  | { type: "connected"; id: number; used?: LinkUsed }
   | ({ type: "done"; id: number } & RelayResult)
   /** What was relayed since the last time */
   | { type: "statics"; statics: RelayStatics }
@@ -19,9 +19,7 @@ const statics: RelayStatics = { send: 0, recv: 0 };
 globalThis.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   const { id, ...job } = event.data;
   const relay = startRelay(job, statics);
-  relay.connected.then((protocol) =>
-    post({ type: "connected", id, protocol })
-  );
+  relay.connected.then((used) => post({ type: "connected", id, used }));
   post({ type: "done", id, ...(await relay.done) });
 };
 

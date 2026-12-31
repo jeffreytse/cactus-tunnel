@@ -45,6 +45,13 @@ export class MuxPool {
     }
   }
 
+  /** Tells if a stream uses a link, or waits for one. */
+  isBusy() {
+    return (
+      this.opening > 0 || [...this.ready].some((session) => session.size > 0)
+    );
+  }
+
   close() {
     this.closed = true;
     this.ready.forEach((session) => session.close());

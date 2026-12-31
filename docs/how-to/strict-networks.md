@@ -13,8 +13,8 @@ Check that you are allowed to tunnel out of a network before you do.
 
 <Unreleased since="0.5.0">
 
-The secret, plain HTTP, the proxy of direct mode, and the messages that tell why a connection
-fails. Version 0.4.0 ignores `CT_SECRET` and serves everyone.
+The secret, plain HTTP, several servers, the proxy of direct mode, and what tells
+you why a connection fails. Version 0.4.0 ignores `CT_SECRET` and serves everyone.
 
 </Unreleased>
 
@@ -60,6 +60,22 @@ cactus-tunnel client wss://tunnel.example.com <ssh-server>:22
 If the proxy decrypts the traffic, direct mode also has to trust its certificate:
 set `NODE_EXTRA_CA_CERTS` to the file with it. See the
 [command line reference](/manual#proxy) for the details.
+
+## 3. If it still doesn't work
+
+The bridge page shows why, and has the button **Check the connection**. For each
+server it tells whether WebSockets and plain HTTP get through.
+
+- **Something else answers.** Often that is the login page of a company proxy.
+  The check has a link that opens the server in a tab. Log in there, and check
+  again. If the page says that the address is blocked, use another one.
+- **The address is blocked.** Many filters block domains that are new or that
+  they don't know. Give the server a second name, and use
+  [both](/manual#several-servers):
+
+  ```shell
+  cactus-tunnel client -b wss://tunnel.example.com,wss://backup.example.net <ssh-server>:22
+  ```
 
 ## What gets through
 

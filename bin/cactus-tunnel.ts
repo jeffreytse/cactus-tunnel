@@ -6,6 +6,7 @@ import config from "../src/config";
 import { findProxy, nameProxy, parseProxy } from "../src/proxy";
 import { checkProtocol, ProtocolOption, PROTOCOLS } from "../src/protocol";
 import pkg from "../package.json";
+import { parseServers } from "../src/utils";
 
 const program = new commander.Command();
 
@@ -37,23 +38,27 @@ const checkProxy = (value: string) => {
 };
 
 /** Direct mode uses the proxy of the option, or else of the environment. */
-const getProxy = (server: string, options: commander.OptionValues) => {
+const getProxy = (servers: string[], options: commander.OptionValues) => {
   if (options.bridgeMode) {
     if (options.proxy === undefined) return;
     return program.error(
       "error: --proxy is for direct mode. In bridge mode, the browser uses its own proxy settings."
     );
   }
-  const proxy: string | undefined = options.proxy ?? findProxy(server);
-  if (proxy === undefined) return;
+  // the environment can set one for each server
+  const find = (server: string): string | undefined =>
+    options.proxy ?? findProxy(server);
   try {
-    console.info(`using the proxy: ${nameProxy(proxy)}`);
+    const proxies = servers.map(find).filter(Boolean) as string[];
+    new Set(proxies.map(nameProxy)).forEach((name) =>
+      console.info(`using the proxy: ${name}`)
+    );
   } catch (err) {
     program.error(
       `error: can't use the proxy of the environment. ${(err as Error).message}`
     );
   }
-  return proxy;
+  return find;
 };
 
 program.usage("help [command]");
@@ -63,7 +68,7 @@ program
   .description(`runs ${pkg.name} in client mode`)
   .argument(
     "<server>",
-    "tunnel server url, empty is bridge mode, e.g. ws://your-tunnel-server:7800"
+    "tunnel server url, or several to try separated by commas, e.g. ws://your-tunnel-server:7800"
   )
   .argument("<target>", "tunnel target url, e.g. your-linux-ssh-server:22")
   .option(
@@ -112,7 +117,11 @@ program
   )
   .option("-v, --verbose", "enable verbose output")
   .action((server, target, options) => {
-    const proxy = getProxy(server, options);
+    const servers = parseServers(server);
+    if (servers.length === 0) {
+      program.error("error: the url of the tunnel server is missing.");
+    }
+    const proxy = getProxy(servers, options);
     const protocol: ProtocolOption = options.protocol ?? config.protocol;
     try {
       checkProtocol(protocol);
@@ -141,7 +150,12 @@ program
       // (the verbose output has them already)
       onProtocol: options.verbose
         ? undefined
-        : (name) => console.info(`connected with: ${name}`),
+        : (name, url) =>
+            console.info(
+              servers.length > 1
+                ? `connected to ${url} with: ${name}`
+                : `connected with: ${name}`
+            ),
       onProblem: options.verbose
         ? undefined
         : (message) => console.error(`${pkg.name}: ${message}`),

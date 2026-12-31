@@ -82,6 +82,7 @@ describe("browser side of the bridge", () => {
       status: "disconnected",
       statics: { send: 0, recv: 0 },
       problem: "",
+      check: expect.any(Function),
     });
 
     await waitFor(() => client.isBridgeOpened(), "bridge");

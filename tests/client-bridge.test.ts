@@ -123,7 +123,8 @@ describe("client side of the bridge", () => {
     const answer = await ask(own);
     expect(answer.status).toBe(200);
     expect(JSON.parse(answer.body)).toEqual({
-      tunnelUrl: "ws://127.0.0.1:1/tunnel",
+      tunnelUrls: ["ws://127.0.0.1:1/tunnel"],
+      query: "mux=1",
     });
     // a website whose name resolves to here, and another website
     expect((await ask("evil.test")).status).toBe(403);

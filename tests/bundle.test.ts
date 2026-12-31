@@ -10,7 +10,7 @@ import {
 const createBridge = jest.fn();
 jest.mock("../src/bridge", () => ({ createBridge }));
 
-type Element = { innerHTML: string };
+type Element = { innerHTML: string; replaceChildren: () => void };
 
 describe("bridge page script", () => {
   const globals = global as unknown as { window?: unknown; document?: unknown };
@@ -21,7 +21,10 @@ describe("bridge page script", () => {
     globals.window = { location: new URL(href), bridgeMeta };
     globals.document = {
       querySelector: (selector: string) =>
-        withElements ? (elements[selector] ??= { innerHTML: "" }) : null,
+        withElements ? (elements[selector] ??= {
+              innerHTML: "",
+              replaceChildren: () => undefined,
+            }) : null,
     };
     jest.isolateModules(() => {
       require("../src/bundle");

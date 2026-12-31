@@ -17,6 +17,13 @@ export const fixAddress = (address: string) => {
   return address.replace("0.0.0.0", "127.0.0.1");
 }
 
+/** Several servers are separated by commas. */
+export const parseServers = (servers: string) =>
+  servers
+    .split(",")
+    .map((server) => server.trim())
+    .filter(Boolean);
+
 export const formTunnelUrl = (server: string) => {
   // both work, but only the first one in older browsers
   server = fixAddress(server).replace(/^http/, "ws");

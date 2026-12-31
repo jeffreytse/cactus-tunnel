@@ -1,7 +1,9 @@
+import { Check, checkServer } from "./check";
 import { LinkEnd } from "./link-end";
-import { Protocol, ProtocolOption } from "./protocol";
+import { ProtocolOption } from "./protocol";
 import { RelayStatics } from "./relay";
 import { RelayWorkers } from "./relay-workers";
+import { LinkUsed } from "./server-link";
 import { fixAddress } from "./utils";
 
 const logger = {
@@ -11,22 +13,34 @@ const logger = {
 
 export type BridgeCtrlData =
   /**
-   * Asks the bridge to connect the tunnel server to `/data?id=<id>`. It can't
-   * choose the server: the page asks for that itself.
+   * Asks the bridge to connect a tunnel server to `/data?id=<id>`. It can't
+   * bring an address: the page asks for those itself.
    */
   | { type: "connect"; data: ConnectRequest }
   /** Why connections fail, to show it. Empty once one works. */
   | { type: "problem"; data: string };
 
-/** Tells the client how a connection to the tunnel server was made, or ended. */
+/**
+ * Tells the client how a connection to a tunnel server was made, or ended. Both
+ * have the position of the server in the list that the page got.
+ */
 export type BridgeReport =
-  | { type: "open"; data: Protocol }
+  | { type: "open"; data: LinkUsed }
   | { type: "end"; data: LinkEnd };
 
-type ConnectRequest = { id: string; query: string; protocol: ProtocolOption };
+type ConnectRequest = {
+  id: string;
+  query: string;
+  /** In the order to try them, by their position in the list of the page */
+  servers: { index: number; protocol: ProtocolOption }[];
+};
 
 /** What the page gets from `/server`. */
-export type ServerInfo = { tunnelUrl: string };
+export type ServerInfo = {
+  tunnelUrls: string[];
+  /** Requests something that every server answers, to check the way to it */
+  query: string;
+};
 
 type BridgeStatus = "disconnected" | "waiting" | "connected";
 
@@ -35,6 +49,8 @@ type BridgeData = {
   statics: RelayStatics;
   /** Why connections fail, if they do */
   problem: string;
+  /** Find out what gets through to each of the servers */
+  check: () => Promise<Check[]>;
 };
 
 export type CustomWindow = typeof window & {
@@ -52,8 +68,8 @@ const RECONNECT_DELAY = 500;
 
 const bridge = {
   ctrl: null as WebSocket | null,
-  /** The tunnel server of the client */
-  tunnelUrl: "",
+  /** The tunnel servers of the client */
+  servers: { tunnelUrls: [], query: "" } as ServerInfo,
   isAsking: false,
   triedAt: 0,
   /** Requests that wait for their turn */
@@ -77,18 +93,26 @@ const report = (message: BridgeReport) => {
 
 // Every request has its own pair of sockets, so that they can't mix
 const relay = async (clientUrl: string, request: ConnectRequest) => {
-  const connStr = `${bridge.tunnelUrl}?${request.query}`;
-  logger.info(`connecting to ${connStr}...`);
+  const { tunnelUrls } = bridge.servers;
+  const servers = request.servers.filter(({ index }) => index in tunnelUrls);
+  logger.info(`connecting to ${tunnelUrls.join(" or ")}...`);
   bridge.connections++;
   bridge.connecting++;
   const { connected, done } = bridge.relays.start({
     dataUrl: `${clientUrl}/data?id=${request.id}`,
-    connStr,
-    protocol: request.protocol,
+    servers: servers.map(({ index, protocol }) => ({
+      url: `${tunnelUrls[index]}?${request.query}`,
+      protocol,
+    })),
   });
 
-  const protocol = await connected;
-  if (protocol) report({ type: "open", data: protocol });
+  const used = await connected;
+  // from the position in the request to the one in the list
+  const locate = <T extends { index: number }>(item: T) => ({
+    ...item,
+    index: servers[item.index].index,
+  });
+  if (used) report({ type: "open", data: locate(used) });
   bridge.connecting--;
   startNext(clientUrl);
 
@@ -96,7 +120,10 @@ const relay = async (clientUrl: string, request: ConnectRequest) => {
   bridge.connections--;
   startNext(clientUrl);
   logger.info("tunnel closed!");
-  if (end && !retry) report({ type: "end", data: end });
+  if (end && !retry) {
+    const failures = end.failures?.map(locate);
+    report({ type: "end", data: { ...end, failures } });
+  }
   // The client still waits: try again, e.g. when other tabs use up the
   // sockets. A client that is gone also closes the ctrl tunnel.
   if (retry) setTimeout(() => enqueue(clientUrl, request), 500);
@@ -120,19 +147,19 @@ const enqueue = (clientUrl: string, request: ConnectRequest) => {
 };
 
 // Every time, as another client can be there after the page lost the last one
-const askForServer = async (clientUrl: string) => {
+const askForServers = async (clientUrl: string) => {
   const url = `${clientUrl.replace(/^ws/, "http")}/server`;
   const response = await fetch(url, { cache: "no-store" });
   if (!response.ok) throw new Error(`the client answered ${response.status}`);
-  const { tunnelUrl }: ServerInfo = await response.json();
-  return tunnelUrl;
+  const info: ServerInfo = await response.json();
+  return info;
 };
 
 const connectToClient = async (clientUrl: string) => {
   logger.info(`connect to client...`);
   bridge.isAsking = true;
   try {
-    bridge.tunnelUrl = await askForServer(clientUrl);
+    bridge.servers = await askForServers(clientUrl);
   } catch {
     // tried again soon
     logger.error("client can't be reached!");
@@ -184,6 +211,10 @@ const updateBridgeMeta = () => {
     status: getStatus(),
     statics: { ...bridge.relays.statics },
     problem: bridge.problem,
+    check: () => {
+      const { tunnelUrls, query } = bridge.servers;
+      return Promise.all(tunnelUrls.map((url) => checkServer(url, query)));
+    },
   };
   (window as CustomWindow).bridgeMeta = bridgeMeta;
   setInterval(() => {
