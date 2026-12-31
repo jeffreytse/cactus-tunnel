@@ -56,10 +56,23 @@ cactus-tunnel client -b wss://tunnel.example.com <target>:22
 
 ## Guard the bridge port
 
-In bridge mode the client serves its page on port 7900. Other websites can't
-take over the bridge, but other machines that reach this port can. Keep it to
-your own machine:
+In bridge mode the client serves its page on port 7900, only to your own machine.
+Other websites that you visit can't take over the bridge.
+
+<Unreleased since="0.5.0">
+
+Version 0.4.0 serves the page to the whole network, unless you add
+`-bh 127.0.0.1`.
+
+</Unreleased>
+
+To open the page from another device, let the client listen on all addresses:
 
 ```shell
-cactus-tunnel client -b -bh 127.0.0.1 ws://<server>:7800 <target>:22
+cactus-tunnel client -b -bh 0.0.0.0 ws://<server>:7800 <target>:22
 ```
+
+Whoever reaches the port can then act as the bridge, and read what isn't
+encrypted. So restrict who can, for example with a firewall. Open the page by IP
+address, the name of the machine, or the name given with `-bh`. It can't connect
+under other names.

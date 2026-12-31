@@ -18,7 +18,7 @@ describe("config", () => {
       protocol: "auto",
       client: { port: 7700, hostname: "127.0.0.1" },
       server: { port: 7800, hostname: "0.0.0.0" },
-      bridge: { port: 7900, hostname: "0.0.0.0" },
+      bridge: { port: 7900, hostname: "127.0.0.1" },
     });
   });
 

@@ -618,7 +618,8 @@ class Client implements IClient {
   createBridge = (opt: WebServerOptions) => {
     const app = createWebServer({
       port: opt.port,
-      hostname: opt.hostname,
+      // whoever reaches the bridge can take it over, so don't invite others
+      hostname: opt.hostname || "127.0.0.1",
       callback: (server) => {
         const addressInfo = server?.address();
         if (typeof addressInfo !== "string") {

@@ -177,13 +177,12 @@ the help, and see the [manual](docs/manual.md) for the full reference.
 
 > [!WARNING]
 > Without a [shared secret](#shared-secret), anyone who can reach the tunnel
-> server can open connections to any target through it. Likewise, anyone who can
-> reach the bridge port of the client can act as the bridge, except for other
-> websites in a browser. Restrict who can access both ports, for example with a
-> firewall.
+> server can open connections to any target through it.
 >
-> Open the bridge page by IP address, `localhost`, the name of the machine, or
-> the name given with `--bridge-hostname`. It can't connect under other names.
+> The bridge page is only served to your own machine. To open it from another
+> device, add `--bridge-hostname 0.0.0.0`, and restrict who can reach its port,
+> for example with a firewall: whoever does can act as the bridge. Open it by IP
+> address or the name of the machine then, as it can't connect under other names.
 
 ### Shared secret
 
@@ -238,7 +237,7 @@ cactus-tunnel client [options] <server> <target>
 | `-b, --bridge-mode` | off | Relay the traffic through the browser |
 | `-nb, --no-browser` | off | Don't open the browser automatically |
 | `-bp, --bridge-port <port>` | `7900` | Bridge page listening port |
-| `-bh, --bridge-hostname <address>` | `0.0.0.0` | Bridge page listening hostname |
+| `-bh, --bridge-hostname <address>` | `127.0.0.1` | Bridge page listening hostname |
 | `-s, --secret <secret>` | none | Secret of the tunnel server |
 | `--protocol <name>` | `auto` | `websocket`, `http`, or what works |
 | `--proxy <url>` | from the environment | HTTP proxy for direct mode |

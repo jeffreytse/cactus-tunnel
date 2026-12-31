@@ -51,8 +51,8 @@ message, and the connection just closes.
 The client waits for the bridge page. Open the address that it printed, such as
 `http://localhost:7900`, and keep only one tab with it.
 
-Open the page by IP address, `localhost`, the name of the machine, or the name
-given with `--bridge-hostname`. It can't connect under other names.
+By default, only the machine that runs the client can open it. See
+[how to open it from another device](/how-to/security#guard-the-bridge-port).
 
 ## Connections break while the tab is hidden
 

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import http from "http";
 import open from "open";
-import { Socket } from "net";
+import { AddressInfo, Socket } from "net";
 import WebSocket from "ws";
 import Client from "../src/client";
 import { sleep } from "../src/utils";
@@ -225,6 +225,22 @@ describe("client side of the bridge", () => {
     sockets.forEach((ws) => ws.terminate());
     client = await startClient(1, 1, true);
     expect(result).toBe("closed");
+  });
+
+  test("keeps the bridge to this machine unless told otherwise", async () => {
+    const listen = (hostname?: string) =>
+      new Promise<string>((resolve) => {
+        const app = client.createBridge({
+          port: 0,
+          hostname,
+          callback: (server) => {
+            const { address } = server?.address() as AddressInfo;
+            app.server.close(() => resolve(address));
+          },
+        });
+      });
+    expect(await listen()).toBe("127.0.0.1");
+    expect(await listen("0.0.0.0")).toBe("0.0.0.0");
   });
 
   describe("bridge url", () => {

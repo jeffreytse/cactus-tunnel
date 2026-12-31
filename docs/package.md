@@ -43,7 +43,7 @@ Version 0.4.0 doesn't know them.
 | `listen` | both | `port` and `hostname` to listen on |
 | `server` | client | URL of the tunnel server, or several separated by commas |
 | `target` | client | Host and port to connect to |
-| `bridge` | client | `port` and `hostname` of the bridge page. Enables bridge mode |
+| `bridge` | client | `port` and `hostname` of the bridge page. Enables bridge mode. Without a `hostname`, only your own machine gets the page |
 | `secret` | both | [Shared secret](/how-to/security). Leave it out to serve everyone |
 | `protocol` | client | `auto`, `websocket` or `http`. By default, it takes [what works](/manual#protocol) |
 | `proxy` | client | URL of an HTTP proxy for direct mode, or a function that returns it for a server. The environment isn't used |

@@ -52,7 +52,7 @@ cactus-tunnel client [options] <server> <target>
 | `-b, --bridge-mode` | `false` | — | Enable bridge mode (requires a browser to relay traffic) |
 | `-nb, --no-browser` | — | — | Disable auto-opening the browser in bridge mode |
 | `-bp, --bridge-port <port>` | `7900` | `CT_BRIDGE_PORT` | Bridge web server listening port |
-| `-bh, --bridge-hostname <address>` | `0.0.0.0` | `CT_BRIDGE_HOSTNAME` | Bridge web server listening hostname |
+| `-bh, --bridge-hostname <address>` | `127.0.0.1` | `CT_BRIDGE_HOSTNAME` | Bridge web server listening hostname |
 | `-s, --secret <secret>` | — | `CT_SECRET` | Secret of the tunnel server. Prefer the variable, as options show up in the list of processes |
 | `--protocol <name>` | `auto` | `CT_PROTOCOL` | How to connect the server: `auto`, `websocket` or `http`, see [Protocol](#protocol) |
 | `--proxy <url>` | — | `HTTPS_PROXY`, `HTTP_PROXY` | HTTP proxy for direct mode, see [Proxy](#proxy) |
@@ -155,7 +155,7 @@ Environment variables set default values for the secret, the protocol and all po
 | `CT_SERVER_PORT` | `7800` | Server listening port |
 | `CT_SERVER_HOSTNAME` | `0.0.0.0` | Server listening hostname |
 | `CT_BRIDGE_PORT` | `7900` | Bridge web server port |
-| `CT_BRIDGE_HOSTNAME` | `0.0.0.0` | Bridge web server hostname |
+| `CT_BRIDGE_HOSTNAME` | `127.0.0.1` | Bridge web server hostname |
 | `CT_SECRET` | — | Secret shared by the client and the server |
 | `CT_PROTOCOL` | `auto` | How the client connects the server |
 
