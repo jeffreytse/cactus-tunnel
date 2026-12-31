@@ -27,7 +27,8 @@ const SECRET = "correct horse battery staple";
 /** Does what the bridge page does, and can change what it relays. */
 const startBridge = (
   client: Client,
-  tamper = (connStr: string) => connStr
+  serverPort: number,
+  tamper = (query: string) => query
 ) => {
   const connStrs: string[] = [];
   const relayed: Buffer[] = [];
@@ -37,7 +38,9 @@ const startBridge = (
     const { id, connStr } = JSON.parse(message.toString()).data;
     connStrs.push(connStr);
     const local = new WebSocket(`${url}/data?id=${id}`);
-    const remote = new WebSocket(tamper(connStr));
+    // only ever the server of the test, wherever the message points to
+    const query = tamper(new URL(connStr).search);
+    const remote = new WebSocket(`ws://${HOST}:${serverPort}/tunnel${query}`);
     const join = (from: WebSocket, to: WebSocket) => {
       const early: Buffer[] = [];
       to.on("open", () => early.forEach((data) => to.send(data)));
@@ -95,8 +98,9 @@ describe("shared secret", () => {
     ["bridge", true],
   ])("in %s mode", (_, bridge) => {
     test("carries data when both sides have the same one", async () => {
-      const client = await join(await serve(SECRET), bridge, SECRET);
-      const seen = bridge ? startBridge(client) : undefined;
+      const serverPort = await serve(SECRET);
+      const client = await join(serverPort, bridge, SECRET);
+      const seen = bridge ? startBridge(client, serverPort) : undefined;
       const payloads = Array.from({ length: 10 }, () => randomBytes(300000));
       const results = await Promise.all(
         payloads.map(async (payload) => {
@@ -110,7 +114,9 @@ describe("shared secret", () => {
 
       if (!seen) return;
       // whoever relays never sees it
-      expect(seen.connStrs.length).toBeGreaterThan(0);
+      expect(seen.connStrs[0]).toBe(
+        formAuthConnStr(`ws://${HOST}:${serverPort}`, "mux")
+      );
       expect(decodeURIComponent(seen.connStrs.join())).not.toContain(SECRET);
       expect(Buffer.concat(seen.relayed).includes(SECRET)).toBe(false);
     });
@@ -120,8 +126,9 @@ describe("shared secret", () => {
       ["the client has none", SECRET, undefined],
       ["the server has none", undefined, SECRET],
     ])("connects to nothing when %s", async (_, ofServer, ofClient) => {
-      const client = await join(await serve(ofServer), bridge, ofClient);
-      if (bridge) startBridge(client);
+      const serverPort = await serve(ofServer);
+      const client = await join(serverPort, bridge, ofClient);
+      if (bridge) startBridge(client, serverPort);
       const socket = await connect(clientPort(client));
       socket.write("hello");
       await waitForClose(socket);
@@ -135,8 +142,10 @@ describe("shared secret", () => {
     cleanups.push(() => other.close());
     const serverPort = await serve(SECRET);
     const client = await join(serverPort, true, SECRET);
-    startBridge(client, () =>
-      formAuthConnStr(`ws://${HOST}:${serverPort}`, `${HOST}:${other.port}`)
+    startBridge(
+      client,
+      serverPort,
+      () => `?auth=${encodeURIComponent(`${HOST}:${other.port}`)}`
     );
     const socket = await connect(clientPort(client));
     await waitForClose(socket);
