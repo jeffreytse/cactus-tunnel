@@ -1,4 +1,9 @@
-# Cactus Tunnel - CLI Reference Manual
+---
+title: Command line reference
+description: Every command, option and environment variable of the cactus-tunnel client and server, with examples.
+---
+
+# Command line reference
 
 ## Usage
 
@@ -28,7 +33,7 @@ cactus-tunnel client [options] <server> <target>
 
 | Argument | Description |
 |----------|-------------|
-| `server` | Tunnel server WebSocket URL (e.g. `ws://host:7800`). Pass empty string `""` to enable bridge mode. |
+| `server` | Tunnel server WebSocket URL (e.g. `ws://host:7800`). |
 | `target` | Target host and port to connect to (e.g. `ssh-server:22`). |
 
 ### Options
@@ -59,7 +64,7 @@ cactus-tunnel client [options] <server> <target>
 [local TCP app] → [cactus-tunnel client] → [Browser WebSocket] → [cactus-tunnel server] → [target]
 ```
 
-Pass an empty string for `<server>` to activate bridge mode, or use `-b`.
+Use `-b` to enable it.
 
 ---
 
@@ -132,7 +137,7 @@ ssh -p 7700 user@localhost
 Start the client in bridge mode:
 
 ```sh
-cactus-tunnel client "" your-ssh-server:22 --bridge-mode
+cactus-tunnel client ws://tunnel-server:7800 your-ssh-server:22 --bridge-mode
 ```
 
 The browser opens automatically at `http://localhost:7900` and acts as the WebSocket relay.
@@ -148,7 +153,7 @@ Configure your system or browser to use `localhost:3128` as a SOCKS5 proxy.
 ### Bridge mode — request an external HTTP API
 
 ```sh
-cactus-tunnel client "" ip-api.com:80 --bridge-mode
+cactus-tunnel client ws://tunnel-server:7800 ip-api.com:80 --bridge-mode
 ```
 
 Then:
@@ -160,7 +165,7 @@ curl http://localhost:7700/json/8.8.8.8
 ### Suppress browser auto-open
 
 ```sh
-cactus-tunnel client "" target:22 --bridge-mode --no-browser
+cactus-tunnel client ws://tunnel-server:7800 target:22 --bridge-mode --no-browser
 ```
 
 ### Override defaults with environment variables

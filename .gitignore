@@ -149,3 +149,7 @@ dist
 
 ### Others ###
 public/js/bundle.js
+
+# website
+docs/.vitepress/cache/
+docs/.vitepress/dist/

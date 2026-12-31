@@ -1,0 +1,45 @@
+---
+title: Node.js package
+description: Start the Cactus Tunnel client and server from your own Node.js program.
+---
+
+# Node.js package
+
+```shell
+npm install cactus-tunnel
+```
+
+```js
+const { default: cactusTunnel } = require("cactus-tunnel");
+
+const server = new cactusTunnel.Server({
+  listen: { port: 7800, hostname: "0.0.0.0" },
+  secret: process.env.CT_SECRET,
+  callback: () => console.info("server is ready"),
+});
+
+const client = new cactusTunnel.Client({
+  listen: { port: 7700, hostname: "127.0.0.1" },
+  server: "ws://127.0.0.1:7800",
+  target: "your-linux-ssh-server:22",
+  secret: process.env.CT_SECRET,
+  callback: () => console.info("client is ready"),
+});
+```
+
+Call `client.close()` and `server.close()` to stop them.
+
+## Options
+
+| Option | Used by | Description |
+| --- | --- | --- |
+| `listen` | both | `port` and `hostname` to listen on |
+| `server` | client | URL of the tunnel server |
+| `target` | client | Host and port to connect to |
+| `bridge` | client | `port` and `hostname` of the bridge page. Enables bridge mode |
+| `secret` | both | [Shared secret](/how-to/security). Leave it out to serve everyone |
+| `logger` | both | `{ silent: false }` prints what happens |
+| `callback` | both | Runs once it listens |
+
+In bridge mode, `client.getBridgeUrl()` returns the address of the page, and
+`client.autoOpenBridge()` opens it in the browser.
