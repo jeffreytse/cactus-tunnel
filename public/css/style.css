@@ -167,6 +167,42 @@ h1 {
   transition: var(--transition);
 }
 
+.tunnel-problem {
+  margin: 0;
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--amber);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.tunnel-problem::first-letter { text-transform: uppercase; }
+.tunnel-problem[hidden] { display: none; }
+
+.tunnel-check {
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.tunnel-check[hidden] { display: none; }
+
+.check-btn {
+  padding: 0.3em 0.8em;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.check-btn:hover:not(:disabled) { border-color: var(--accent); }
+.check-btn:disabled { color: var(--muted); cursor: default; }
+
+.check-results { list-style: none; }
+.check-results li { margin-top: 0.625rem; overflow-wrap: anywhere; }
+.check-results a { color: var(--blue); }
+
 .card-header {
   padding: 0.625rem 1.25rem;
   border-bottom: 1px solid var(--border);

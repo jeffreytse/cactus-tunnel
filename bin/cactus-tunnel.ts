@@ -3,7 +3,10 @@
 import commander from "commander";
 import cactusTunnel from "../src/";
 import config from "../src/config";
+import { findProxy, nameProxy, parseProxy } from "../src/proxy";
+import { checkProtocol, ProtocolOption, PROTOCOLS } from "../src/protocol";
 import pkg from "../package.json";
+import { parseServers } from "../src/utils";
 
 const program = new commander.Command();
 
@@ -18,6 +21,46 @@ const myParseInt = (value: string) => {
   return parsedValue;
 };
 
+const parseSecret = (value: string) => {
+  if (value === "") {
+    throw new commander.InvalidArgumentError("It must not be empty.");
+  }
+  return value;
+};
+
+const checkProxy = (value: string) => {
+  try {
+    parseProxy(value);
+  } catch (err) {
+    throw new commander.InvalidArgumentError((err as Error).message);
+  }
+  return value;
+};
+
+/** Direct mode uses the proxy of the option, or else of the environment. */
+const getProxy = (servers: string[], options: commander.OptionValues) => {
+  if (options.bridgeMode) {
+    if (options.proxy === undefined) return;
+    return program.error(
+      "error: --proxy is for direct mode. In bridge mode, the browser uses its own proxy settings."
+    );
+  }
+  // the environment can set one for each server
+  const find = (server: string): string | undefined =>
+    options.proxy ?? findProxy(server);
+  try {
+    const proxies = servers.map(find).filter(Boolean) as string[];
+    new Set(proxies.map(nameProxy)).forEach((name) =>
+      console.info(`using the proxy: ${name}`)
+    );
+  } catch (err) {
+    program.error(
+      `error: can't use the proxy of the environment. ${(err as Error).message}`
+    );
+  }
+  return find;
+};
+
 program.usage("help [command]");
 
 program
@@ -25,7 +68,7 @@ program
   .description(`runs ${pkg.name} in client mode`)
   .argument(
     "<server>",
-    "tunnel server url, empty is bridge mode, e.g. ws://your-tunnel-server:7800"
+    "tunnel server url, or several to try separated by commas, e.g. ws://your-tunnel-server:7800"
   )
   .argument("<target>", "tunnel target url, e.g. your-linux-ssh-server:22")
   .option(
@@ -52,8 +95,39 @@ program
     "tunnel bridge listening hostname",
     config.bridge.hostname
   )
+  // the help shows default values, so don't pass the one from the environment
+  .option(
+    "-s, --secret <secret>",
+    "secret of the tunnel server, better set as CT_SECRET",
+    parseSecret
+  )
+  // the help shows default values, but not the one from the environment
+  .addOption(
+    new commander.Option(
+      "--protocol <name>",
+      "how to connect the server, auto takes what works"
+    )
+      .choices(PROTOCOLS)
+      .default(undefined, "auto")
+  )
+  .option(
+    "--proxy <url>",
+    "http proxy for direct mode, better set as HTTPS_PROXY if it has a password",
+    checkProxy
+  )
   .option("-v, --verbose", "enable verbose output")
   .action((server, target, options) => {
+    const servers = parseServers(server);
+    if (servers.length === 0) {
+      program.error("error: the url of the tunnel server is missing.");
+    }
+    const proxy = getProxy(servers, options);
+    const protocol: ProtocolOption = options.protocol ?? config.protocol;
+    try {
+      checkProtocol(protocol);
+    } catch (err) {
+      program.error(`error: CT_PROTOCOL is wrong. ${(err as Error).message}`);
+    }
     const client = new cactusTunnel.Client({
       listen: {
         port: options.port,
@@ -67,9 +141,24 @@ program
         : undefined,
       server,
       target,
+      proxy,
+      protocol,
+      secret: options.secret ?? config.secret,
       logger: {
         silent: options.verbose ? false : true,
       },
+      // (the verbose output has them already)
+      onProtocol: options.verbose
+        ? undefined
+        : (name, url) =>
+            console.info(
+              servers.length > 1
+                ? `connected to ${url} with: ${name}`
+                : `connected with: ${name}`
+            ),
+      onProblem: options.verbose
+        ? undefined
+        : (message) => console.error(`${pkg.name}: ${message}`),
     });
     console.info(
       `client listening at: tcp://${options.hostname}:${options.port}`
@@ -97,6 +186,12 @@ program
     "tunnel server listening hostname",
     config.server.hostname
   )
+  // the help shows default values, so don't pass the one from the environment
+  .option(
+    "-s, --secret <secret>",
+    "only serve clients with this secret, better set as CT_SECRET",
+    parseSecret
+  )
   .option("-v, --verbose", "enable verbose output")
   .action((options) => {
     new cactusTunnel.Server({
@@ -104,6 +199,7 @@ program
         port: options.port,
         hostname: options.hostname,
       },
+      secret: options.secret ?? config.secret,
       logger: {
         silent: options.verbose ? false : true,
       },

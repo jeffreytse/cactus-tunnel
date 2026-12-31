@@ -17,17 +17,48 @@ export const fixAddress = (address: string) => {
   return address.replace("0.0.0.0", "127.0.0.1");
 }
 
-export const formConnStr = (server: string, target: string) => {
-  server = fixAddress(server);
-  target = fixAddress(target);
+/** Several servers are separated by commas. */
+export const parseServers = (servers: string) =>
+  servers
+    .split(",")
+    .map((server) => server.trim())
+    .filter(Boolean);
+
+export const formTunnelUrl = (server: string) => {
+  // both work, but only the first one in older browsers
+  server = fixAddress(server).replace(/^http/, "ws");
   server += server.slice(-1) === "/" ? "" : "/";
-  const encodedTarget = encodeURIComponent(target);
-  return `${server}tunnel?target=${encodedTarget}`;
+  return `${server}tunnel`;
 };
+
+export const formConnStr = (server: string, target: string) => {
+  const encodedTarget = encodeURIComponent(fixAddress(target));
+  return `${formTunnelUrl(server)}?target=${encodedTarget}`;
+};
+
+// Servers that can't multiplex miss the target, and close the connection
+export const formMuxConnStr = (server: string) =>
+  `${formTunnelUrl(server)}?mux=1`;
+
+/** What a client with a secret requests in place of a target to multiplex */
+export const MUX_REQUEST = "mux";
+
+// Not a target or mux parameter: a server that knows no secrets has to refuse
+export const formAuthConnStr = (server: string, request: string) =>
+  `${formTunnelUrl(server)}?auth=${encodeURIComponent(request)}`;
+
+export const parseAuthRequest = (value: string) =>
+  new URL(value, "http://localhost").searchParams.get("auth");
+
+export const isMuxConnStr = (value: string) =>
+  new URL(value, "http://localhost").searchParams.has("mux");
 
 export const parseConnStr = (value: string) => {
   const result = new URL(value || "", "http://localhost");
-  const target = result.searchParams.get("target") || "";
+  return parseTarget(result.searchParams.get("target") || "");
+};
+
+export const parseTarget = (target: string) => {
   const [hostname, port] = target.split(":");
 
   const portNum = parseInt(port);

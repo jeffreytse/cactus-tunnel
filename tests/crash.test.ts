@@ -68,6 +68,22 @@ describe("misbehaving peers do not crash the process", () => {
     return { local, bridge };
   };
 
+  const nextRequest = (ctrl: WebSocket) =>
+    new Promise<{ id: string }>((resolve) =>
+      ctrl.once("message", (message) =>
+        resolve(JSON.parse(message.toString()).data)
+      )
+    );
+
+  /** Connects a bridge to a server that can't multiplex. */
+  const openCtrl = async (bridge: number) => {
+    const ctrl = new WebSocket(`ws://${HOST}:${bridge}/ctrl`);
+    ctrl.on("error", () => undefined);
+    const { id } = await nextRequest(ctrl);
+    (await openWs(bridge, `/data?id=${id}`)).close();
+    return ctrl;
+  };
+
   const expectAlive = async (port: number) => {
     await sleep(500);
     expect(child.exitCode).toBeNull();
@@ -99,15 +115,16 @@ describe("misbehaving peers do not crash the process", () => {
     }
   );
 
-  test("bridge receives an invalid frame while a connection is pending", async () => {
+  test("bridge receives an invalid frame in a connection", async () => {
     const { local, bridge } = await startBridge();
-    await openWs(bridge, "/ctrl");
-    const data = await openWs(bridge, "/data");
+    const ctrl = await openCtrl(bridge);
+    await sleep(100);
+    const request = nextRequest(ctrl);
     const socket = await connect(local);
     const closed = new Promise((resolve) => socket.once("close", resolve));
     socket.resume();
-    await sleep(200);
-    sendInvalidFrame(data);
+    const { id } = await request;
+    sendInvalidFrame(await openWs(bridge, `/data?id=${id}`));
     await closed;
     await expectAlive(bridge);
   });
@@ -128,11 +145,22 @@ describe("misbehaving peers do not crash the process", () => {
     await sleep(200);
 
     let requests = 0;
-    const ctrl = await openWs(bridge, "/ctrl");
+    const ctrl = await openCtrl(bridge);
     ctrl.on("message", () => requests++);
-    await openWs(bridge, "/data");
     await expectAlive(bridge);
     expect(requests).toBe(0);
+  });
+
+  test("server receives garbage from a multiplexing client", async () => {
+    const port = await getFreePort();
+    await start(port, "server", "-p", `${port}`, "-h", HOST);
+    const ws = await openWs(port, "/tunnel?mux=1");
+    const closed = new Promise((resolve) => ws.once("close", resolve));
+    // an invalid target, then an oversized frame
+    ws.send(Buffer.from("020000000100000003" + "613a62", "hex"));
+    ws.send(Buffer.alloc(32, 0xff));
+    await closed;
+    await expectAlive(port);
   });
 
   test("server receives an invalid frame after an invalid target", async () => {

@@ -3,7 +3,8 @@
 <head>
   <title>Cactus Tunnel Bridge</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="icon" type="image/png" href="./img/cactus-tunnel.png" />
+  <link rel="icon" type="image/svg+xml" href="./img/cactus-tunnel.svg" />
+  <link rel="alternate icon" type="image/png" href="./img/cactus-tunnel.png" />
   <!-- Anti-FOUC: must stay inline to apply theme before first paint -->
   <script>
     (function() {
@@ -21,7 +22,7 @@
   <div class="hero">
     <div class="logo-wrap">
       <a class="logo-link" href="https://github.com/jeffreytse/cactus-tunnel" aria-label="Cactus Tunnel on GitHub">
-        <img class="logo" alt="" src="./img/cactus-tunnel.png">
+        <img class="logo" alt="" src="./img/cactus-tunnel.svg">
       </a>
     </div>
     <h1>Cactus Tunnel Bridge</h1>
@@ -33,6 +34,11 @@
     <div class="card-header">
       <span class="card-header-dot"></span>
       <span class="card-header-label">Live Metrics</span>
+    </div>
+    <p class="tunnel-problem" role="alert" hidden></p>
+    <div class="tunnel-check" hidden>
+      <button type="button" class="check-btn">Check the connection</button>
+      <ul class="check-results" aria-live="polite"></ul>
     </div>
     <div class="metrics">
       <div class="metric tunnel-status">

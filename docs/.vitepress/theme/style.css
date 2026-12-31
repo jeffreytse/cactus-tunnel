@@ -1,0 +1,51 @@
+/* The colours of the logo: its yellow only for surfaces, as text needs more
+   contrast. */
+:root {
+  --vp-c-brand-1: #125a87;
+  --vp-c-brand-2: #146699;
+  --vp-c-brand-3: #146699;
+  --vp-c-brand-soft: rgba(20, 102, 153, 0.12);
+  --vp-button-brand-text: #0b2f47;
+  --vp-button-brand-bg: #fddd02;
+  --vp-button-brand-hover-text: #0b2f47;
+  --vp-button-brand-hover-bg: #f2cd00;
+  --vp-button-brand-active-text: #0b2f47;
+  --vp-button-brand-active-bg: #e5c100;
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, #2d8364 30%, #146699);
+}
+.dark {
+  --vp-c-brand-1: #fddd02;
+  --vp-c-brand-2: #ffe95c;
+  --vp-c-brand-3: #fddd02;
+  --vp-c-brand-soft: rgba(253, 221, 2, 0.14);
+  --vp-home-hero-name-background: linear-gradient(120deg, #98d964 30%, #52f0b0);
+}
+
+.VPHero .VPImage { border-radius: 22px; }
+
+/* Home page sections below the feature cards */
+.home-section { max-width: 1152px; margin: 0 auto; padding: 32px 24px 64px; }
+@media (min-width: 640px) {
+  .home-section { padding: 48px 48px 80px; }
+}
+@media (min-width: 960px) {
+  .home-section { padding: 48px 64px 96px; }
+}
+.home-section h2 { margin: 56px 0 16px; padding-top: 0; border-top: 0; font-size: 28px; font-weight: 700; }
+.home-section h2:first-child { margin-top: 0; }
+.why-grid { display: grid; gap: 16px; }
+@media (min-width: 768px) {
+  .why-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.why-grid > div { padding: 20px 24px; border-radius: 12px; background: var(--vp-c-bg-soft); }
+.why-grid h3 { margin: 0 0 8px; font-size: 18px; }
+.why-grid p { margin: 8px 0; color: var(--vp-c-text-2); }
+.next-cta { margin-top: 32px; font-size: 17px; }
+
+/* The default is too pale to read */
+.vp-doc div[class*="language-"] > span.lang { color: var(--vp-c-text-2); }
+
+/* As on the bridge page */
+.VPFooter .container a { color: var(--vp-c-brand-1); text-decoration: none; }
+.VPFooter .container a:hover { text-decoration: underline; }

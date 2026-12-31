@@ -1,4 +1,9 @@
-# Cactus Tunnel - CLI Reference Manual
+---
+title: Command line reference
+description: Every command, option and environment variable of the cactus-tunnel client and server, with examples.
+---
+
+# Command line reference
 
 ## Usage
 
@@ -18,6 +23,13 @@ cactus-tunnel <command> [options]
 
 ## `client`
 
+<Unreleased since="0.5.0">
+
+Several servers, the secret, the protocol and the proxy. Version 0.4.0 ignores their variables, and
+doesn't know the options.
+
+</Unreleased>
+
 Run cactus-tunnel in client mode. Listens for local TCP connections and forwards them through the tunnel.
 
 ```
@@ -28,7 +40,7 @@ cactus-tunnel client [options] <server> <target>
 
 | Argument | Description |
 |----------|-------------|
-| `server` | Tunnel server WebSocket URL (e.g. `ws://host:7800`). Pass empty string `""` to enable bridge mode. |
+| `server` | Tunnel server URL (e.g. `ws://host:7800`), or [several](#several-servers) separated by commas. |
 | `target` | Target host and port to connect to (e.g. `ssh-server:22`). |
 
 ### Options
@@ -40,7 +52,10 @@ cactus-tunnel client [options] <server> <target>
 | `-b, --bridge-mode` | `false` | — | Enable bridge mode (requires a browser to relay traffic) |
 | `-nb, --no-browser` | — | — | Disable auto-opening the browser in bridge mode |
 | `-bp, --bridge-port <port>` | `7900` | `CT_BRIDGE_PORT` | Bridge web server listening port |
-| `-bh, --bridge-hostname <address>` | `0.0.0.0` | `CT_BRIDGE_HOSTNAME` | Bridge web server listening hostname |
+| `-bh, --bridge-hostname <address>` | `127.0.0.1` | `CT_BRIDGE_HOSTNAME` | Bridge web server listening hostname |
+| `-s, --secret <secret>` | — | `CT_SECRET` | Secret of the tunnel server. Prefer the variable, as options show up in the list of processes |
+| `--protocol <name>` | `auto` | `CT_PROTOCOL` | How to connect the server: `auto`, `websocket` or `http`, see [Protocol](#protocol) |
+| `--proxy <url>` | — | `HTTPS_PROXY`, `HTTP_PROXY` | HTTP proxy for direct mode, see [Proxy](#proxy) |
 | `-v, --verbose` | `false` | — | Enable verbose logging |
 | `--help` | — | — | Show help |
 
@@ -58,7 +73,54 @@ cactus-tunnel client [options] <server> <target>
 [local TCP app] → [cactus-tunnel client] → [Browser WebSocket] → [cactus-tunnel server] → [target]
 ```
 
-Pass an empty string for `<server>` to activate bridge mode, or use `-b`.
+Use `-b` to enable it.
+
+### Several servers
+
+If a network blocks one address of your server, another one may still work. Give
+all of them, separated by commas and without spaces:
+
+```
+cactus-tunnel client -b wss://tunnel.example.com,wss://backup.example.net ssh-server:22
+```
+
+The client tries them in this order, and starts with the next one if there is no
+connection after 5 seconds. It stays with the one that worked for as long as that
+does. All of them need the same secret, and have to reach the target.
+
+### Protocol
+
+You don't have to choose one. The client finds out what works, in both modes:
+
+| Name | What it does |
+|------|--------------|
+| `auto` | Tries a WebSocket. If that fails, or takes longer than 3 seconds, it also tries plain HTTP and takes what connects first |
+| `websocket` | Only uses WebSockets, which are the fastest |
+| `http` | Only uses plain HTTP requests, which more networks let pass |
+
+`auto` remembers that plain HTTP was needed, and checks after 5 minutes if
+WebSockets work by now. It is the address of the server that decides about
+encryption: `wss://` is encrypted with every protocol, and `ws://` with none.
+
+Plain HTTP needs a server newer than version 0.4.0.
+
+### Proxy
+
+Direct mode can reach the tunnel server through an HTTP proxy, such as
+`http://user:password@proxy.example.com:3128`. Encode special characters of the
+password, like `%40` for `@`. In bridge mode, the browser uses its own proxy
+settings.
+
+| Variable | Description |
+|----------|-------------|
+| `HTTPS_PROXY` | Proxy for a `wss://` server |
+| `HTTP_PROXY` | Proxy for a `ws://` server |
+| `ALL_PROXY` | Proxy if the one above isn't set |
+| `NO_PROXY` | Hosts to reach without a proxy, separated by commas. `example.com` includes its subdomains, and `*` is every host |
+
+Names in small letters work too. `--proxy` overrides all of them. Without it, a
+server on `localhost` is reached without a proxy. SOCKS proxies, and logins with
+NTLM or Kerberos, aren't supported.
 
 ---
 
@@ -76,6 +138,7 @@ cactus-tunnel server [options]
 |------|---------|---------|-------------|
 | `-p, --port <port>` | `7800` | `CT_SERVER_PORT` | Listening port |
 | `-h, --hostname <address>` | `0.0.0.0` | `CT_SERVER_HOSTNAME` | Listening hostname |
+| `-s, --secret <secret>` | — | `CT_SECRET` | Only serve clients with this secret. Prefer the variable, as options show up in the list of processes |
 | `-v, --verbose` | `false` | — | Enable verbose logging |
 | `--help` | — | — | Show help |
 
@@ -83,7 +146,7 @@ cactus-tunnel server [options]
 
 ## Environment Variables
 
-Environment variables set default values for all port and hostname options. CLI flags override them.
+Environment variables set default values for the secret, the protocol and all port and hostname options. CLI flags override them.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
@@ -92,7 +155,9 @@ Environment variables set default values for all port and hostname options. CLI 
 | `CT_SERVER_PORT` | `7800` | Server listening port |
 | `CT_SERVER_HOSTNAME` | `0.0.0.0` | Server listening hostname |
 | `CT_BRIDGE_PORT` | `7900` | Bridge web server port |
-| `CT_BRIDGE_HOSTNAME` | `0.0.0.0` | Bridge web server hostname |
+| `CT_BRIDGE_HOSTNAME` | `127.0.0.1` | Bridge web server hostname |
+| `CT_SECRET` | — | Secret shared by the client and the server |
+| `CT_PROTOCOL` | `auto` | How the client connects the server |
 
 ---
 
@@ -129,7 +194,7 @@ ssh -p 7700 user@localhost
 Start the client in bridge mode:
 
 ```sh
-cactus-tunnel client "" your-ssh-server:22 --bridge-mode
+cactus-tunnel client ws://tunnel-server:7800 your-ssh-server:22 --bridge-mode
 ```
 
 The browser opens automatically at `http://localhost:7900` and acts as the WebSocket relay.
@@ -145,7 +210,7 @@ Configure your system or browser to use `localhost:3128` as a SOCKS5 proxy.
 ### Bridge mode — request an external HTTP API
 
 ```sh
-cactus-tunnel client "" ip-api.com:80 --bridge-mode
+cactus-tunnel client ws://tunnel-server:7800 ip-api.com:80 --bridge-mode
 ```
 
 Then:
@@ -157,7 +222,7 @@ curl http://localhost:7700/json/8.8.8.8
 ### Suppress browser auto-open
 
 ```sh
-cactus-tunnel client "" target:22 --bridge-mode --no-browser
+cactus-tunnel client ws://tunnel-server:7800 target:22 --bridge-mode --no-browser
 ```
 
 ### Override defaults with environment variables

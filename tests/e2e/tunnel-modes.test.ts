@@ -1,12 +1,12 @@
 import { describe, expect, test } from "@jest/globals";
-import cactusTunnel from "../src/";
-import config from "../src/config";
-import pkg from "../package.json";
-import { sleep } from "../src/utils";
-import puppeteer from "puppeteer";
+import cactusTunnel from "../../src/";
+import config from "../../src/config";
+import pkg from "../../package.json";
+import { sleep } from "../../src/utils";
 import axios from "axios";
-import { IClient } from "../src/client";
-import { IServer } from "../src/server";
+import { IClient } from "../../src/client";
+import { IServer } from "../../src/server";
+import puppeteer from "../browser";
 
 describe("tunnel modes", () => {
   let server: IServer;
@@ -92,8 +92,6 @@ describe("tunnel modes", () => {
         );
 
         expect(res.data.name).toBe(pkg.name);
-      } catch (e) {
-        console.error(e);
       } finally {
         await browser.close();
       }

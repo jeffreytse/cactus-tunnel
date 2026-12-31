@@ -1,5 +1,4 @@
 import { defineConfig } from "vite";
-import { nodePolyfills } from "vite-plugin-node-polyfills";
 import pkg from "./package.json";
 
 export default defineConfig({
@@ -20,14 +19,13 @@ export default defineConfig({
       },
     },
   },
+  worker: {
+    format: "es",
+    rollupOptions: {
+      output: { entryFileNames: "js/[name].[hash].min.js" },
+    },
+  },
   plugins: [
-    nodePolyfills({
-      include: ["buffer", "events", "stream", "util", "process", "timers", "os", "url"],
-      globals: {
-        Buffer: true,
-        process: true,
-      },
-    }),
     {
       name: "inject-app-version",
       transformIndexHtml(html: string) {
