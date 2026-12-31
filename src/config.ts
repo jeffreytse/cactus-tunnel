@@ -1,4 +1,6 @@
 const config = {
+  // shared by the client and the server
+  secret: process.env.CT_SECRET || undefined,
   client: {
     port: parseInt(process.env.CT_CLIENT_PORT || "7700"),
     hostname: process.env.CT_CLIENT_HOSTNAME || "127.0.0.1",

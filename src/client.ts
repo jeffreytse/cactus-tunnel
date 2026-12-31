@@ -1,7 +1,7 @@
 import { RequestHandler } from "express";
 import { randomUUID } from "crypto";
 import { Server, Socket } from "net";
-import { Duplex } from "stream";
+import { Duplex, PassThrough } from "stream";
 import WebSocket from "ws";
 import {
   createTcpServer,
@@ -15,15 +15,18 @@ import {
   WebSocketHandler,
   logger as coreLogger,
 } from "./core";
+import { answerChallenge, checkSecret } from "./auth";
 import { BridgeCtrlData } from "./bridge";
 import { MuxPool } from "./mux-pool";
 import { isOwnPage } from "./origin";
 import {
   sleep,
   assignDeep,
+  formAuthConnStr,
   formConnStr,
   formMuxConnStr,
   fixAddress,
+  MUX_REQUEST,
 } from "./utils";
 import { createLogger, LoggerOptions } from "./logger";
 import net from "net";
@@ -34,6 +37,8 @@ type ClientOptions = {
   listen: HostAddressInfo;
   server: string;
   target: string;
+  /** Has to be the one of the server, if that has one */
+  secret?: string;
   bridge?: HostAddressInfo;
   logger?: LoggerOptions;
   callback?: (server?: net.Server) => void;
@@ -119,7 +124,12 @@ class Client implements IClient {
     local.setNoDelay(true);
     local.setKeepAlive(true, 30000);
 
-    const connStr = formConnStr(this.options.server, this.options.target);
+    const { server, secret } = this.options;
+    const target = fixAddress(this.options.target);
+    const connStr =
+      secret === undefined
+        ? formConnStr(server, target)
+        : formAuthConnStr(server, target);
     this.logger.info(`connecting to remote target: ${connStr}`);
 
     // handle events from the start, as waiting for the bridge can take long
@@ -135,24 +145,62 @@ class Client implements IClient {
       remote
         .on("error", (err: Error) => this.logger.error(err.message))
         .on("close", () => this.logger.info("remote connection closed!"));
-      joinTunnel(remote, local);
+      // it can be gone by the time that the server knows the secret
+      if (local.destroyed) remote.destroy();
+      else joinTunnel(remote, local);
     };
+    const attachTunnel = (tunnel: Duplex) =>
+      this.unlock(tunnel, target, attach);
 
     const { pool } = this.meta.bridge;
     if (!pool) {
       const ws = new WebSocket(connStr, { perMessageDeflate: false });
-      attach(createTunnelStream(ws));
+      ws.on("close", (code, reason) => {
+        if (code !== 1008) return;
+        this.logger.error(`refused by the tunnel server: ${reason}`);
+      });
+      attachTunnel(createTunnelStream(ws));
       return;
     }
 
     pool.acquire((session) => {
       if (local.destroyed) return;
       if (session) {
-        attach(session.open(fixAddress(this.options.target)));
+        attach(session.open(target));
         return;
       }
-      const id = this.requestTunnel(connStr, attach);
+      this.logger.info(
+        "no shared link: the tunnel server is older, unreachable or refused it"
+      );
+      const id = this.requestTunnel(connStr, attachTunnel);
       local.on("close", () => this.meta.bridge.pending.delete(id));
+    });
+  };
+
+  /**
+   * Prove to the server that this client knows the secret, if there is one. If
+   * that fails, what is passed on is a tunnel that closes.
+   */
+  unlock = (
+    tunnel: Duplex,
+    request: string,
+    attach: PendingTunnel["attach"]
+  ) => {
+    const { secret } = this.options;
+    if (secret === undefined) {
+      attach(tunnel);
+      return;
+    }
+    answerChallenge(tunnel, secret, request, (err) => {
+      if (!err) {
+        attach(tunnel);
+        return;
+      }
+      this.logger.error(err.message);
+      tunnel.destroy();
+      const closed = new PassThrough();
+      attach(closed);
+      closed.destroy();
     });
   };
 
@@ -334,6 +382,7 @@ class Client implements IClient {
   };
 
   create = (opt: ClientOptions) => {
+    checkSecret(opt.secret);
     this.options = assignDeep(this.options, opt) as ClientOptions;
 
     if (this.options.logger?.level !== undefined) {
@@ -348,7 +397,12 @@ class Client implements IClient {
     if (opt.bridge) {
       this.meta.mode = "bridge";
       this.meta.bridge.pool = new MuxPool((use) =>
-        this.requestTunnel(formMuxConnStr(this.options.server), use)
+        this.requestTunnel(
+          this.options.secret === undefined
+            ? formMuxConnStr(this.options.server)
+            : formAuthConnStr(this.options.server, MUX_REQUEST),
+          (tunnel) => this.unlock(tunnel, MUX_REQUEST, use)
+        )
       );
     }
 

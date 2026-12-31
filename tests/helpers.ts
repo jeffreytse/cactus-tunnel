@@ -59,10 +59,11 @@ export const getFreePort = async (): Promise<number> => {
   return target.port;
 };
 
-export const startServer = (): Promise<Server> =>
+export const startServer = (secret?: string): Promise<Server> =>
   new Promise((resolve) => {
     const server: Server = new Server({
       listen: { port: 0, hostname: HOST },
+      secret,
       callback: () => resolve(server),
     });
   });
@@ -70,13 +71,15 @@ export const startServer = (): Promise<Server> =>
 export const startClient = (
   serverPort: number,
   targetPort: number,
-  bridge = false
+  bridge = false,
+  secret?: string
 ): Promise<Client> =>
   new Promise((resolve) => {
     const client: Client = new Client({
       listen: { port: 0, hostname: HOST },
       server: `ws://${HOST}:${serverPort}`,
       target: `${HOST}:${targetPort}`,
+      secret,
       ...(bridge ? { bridge: { port: 0, hostname: HOST } } : {}),
       callback: () => resolve(client),
     });

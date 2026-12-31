@@ -30,9 +30,10 @@ jest.setTimeout(60000);
 
 // The page relays by itself where it can't have workers.
 describe.each([
-  ["with workers", true],
-  ["without workers", false],
-])("bridge page in a real browser %s", (_, hasWorkers) => {
+  ["with workers", true, undefined],
+  ["without workers", false, undefined],
+  ["with a secret", true, "s3cret"],
+])("bridge page in a real browser %s", (_, hasWorkers, secret) => {
   let target: TcpTarget;
   let server: Server;
   let client: Client;
@@ -52,11 +53,12 @@ describe.each([
 
   beforeAll(async () => {
     target = await startTarget();
-    server = await startServer();
+    server = await startServer(secret);
     client = await startClient(
       portOf((server.app as NonNullable<Server["app"]>).server),
       target.port,
-      true
+      true,
+      secret
     );
     browser = await puppeteer.launch({
       headless: true,

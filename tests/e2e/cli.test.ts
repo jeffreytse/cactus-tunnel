@@ -67,9 +67,19 @@ describe("command line", () => {
     expect(result.stdout).toContain("server [options]");
   });
 
+  test.each(["client", "server"])("%s help does not reveal the secret", (name) => {
+    const { stdout } = spawnSync(process.execPath, [CLI, "help", name], {
+      encoding: "utf8",
+      env: { ...process.env, CT_SECRET: "do-not-show" },
+    });
+    expect(stdout).toContain("--secret");
+    expect(stdout).not.toContain("do-not-show");
+  });
+
   test.each([
     ["a port that is not a number", ["server", "-p", "abc"], "Not a number."],
     ["a missing target", ["client", "ws://a"], "missing required argument"],
+    ["an empty secret", ["server", "-s", ""], "It must not be empty."],
     ["an unknown command", ["nope"], "unknown command"],
   ])("fails on %s", (_, args, message) => {
     const result = exec(...args);

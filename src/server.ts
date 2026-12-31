@@ -1,10 +1,13 @@
 import { createConnection } from "net";
 import http from "http";
 import { Duplex } from "stream";
+import { challengeClient, checkSecret } from "./auth";
 import { MuxSession } from "./mux";
 import {
   assignDeep,
   isMuxConnStr,
+  MUX_REQUEST,
+  parseAuthRequest,
   parseConnStr,
   parseTarget,
 } from "./utils";
@@ -19,9 +22,12 @@ import {
   logger as coreLogger,
 } from "./core";
 import winston from "winston";
+import WebSocket from "ws";
 
 type ServerOptions = {
   listen: HostAddressInfo;
+  /** Only serve clients that know it */
+  secret?: string;
   logger?: LoggerOptions;
   callback?: (server: http.Server) => void;
 };
@@ -60,15 +66,47 @@ class Server {
 
     ws.on("error", (err: Error) => this.logger.error(err.message));
 
-    if (isMuxConnStr(req.url || "")) {
-      new MuxSession(createTunnelStream(ws), {
-        onStream: (stream, target) =>
-          this.connectToTarget(stream, parseTarget(target)),
-      });
+    const { secret } = this.options;
+    const request = parseAuthRequest(req.url || "");
+    if (secret === undefined && request === null) {
+      this.serveOpenly(ws, req.url || "");
+      return;
+    }
+    if (secret === undefined || request === null) {
+      const side = secret === undefined ? "server" : "client";
+      this.logger.error(`refused ${remoteIP}: the ${side} has no secret!`);
+      ws.close(1008, `the ${side} has no secret`);
       return;
     }
 
-    const target = parseConnStr(req.url || "");
+    const tunnel = createTunnelStream(ws);
+    challengeClient(tunnel, secret, request, (isTrusted) => {
+      if (!isTrusted) {
+        this.logger.error(`refused ${remoteIP}: wrong secret!`);
+        tunnel.on("error", () => undefined).resume();
+        ws.close(1008, "wrong secret");
+        return;
+      }
+      if (request === MUX_REQUEST) this.serveMux(tunnel);
+      else this.connectToTarget(tunnel, parseTarget(request));
+    });
+  };
+
+  serveMux = (tunnel: Duplex) => {
+    new MuxSession(tunnel, {
+      onStream: (stream, target) =>
+        this.connectToTarget(stream, parseTarget(target)),
+    });
+  };
+
+  /** Serve a client without asking for a secret. */
+  serveOpenly = (ws: WebSocket, url: string) => {
+    if (isMuxConnStr(url)) {
+      this.serveMux(createTunnelStream(ws));
+      return;
+    }
+
+    const target = parseConnStr(url);
     if (!target) {
       this.logger.error("invalid tunnel info!");
       ws.close();
@@ -114,6 +152,7 @@ class Server {
   };
 
   create = (opt: ServerOptions) => {
+    checkSecret(opt.secret);
     this.options = assignDeep(this.options, opt) as ServerOptions;
 
     if (this.options.logger?.level !== undefined) {
