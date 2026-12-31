@@ -23,6 +23,12 @@ cactus-tunnel <command> [options]
 
 ## `client`
 
+<Unreleased since="0.5.0">
+
+The secret. Version 0.4.0 ignores `CT_SECRET` and doesn't know the option.
+
+</Unreleased>
+
 Run cactus-tunnel in client mode. Listens for local TCP connections and forwards them through the tunnel.
 
 ```

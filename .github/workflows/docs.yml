@@ -1,11 +1,11 @@
 name: docs
 
-# Builds the website in docs/, and deploys it to GitHub Pages from main only,
-# so that it describes the released version. See CONTRIBUTING.md.
+# Builds the website in docs/, and deploys it to GitHub Pages from develop, so
+# that it shows what is coming. See CONTRIBUTING.md.
 
 on:
   push:
-    branches: [main]
+    branches: [develop]
     paths: [docs/**, package.json, .github/workflows/docs.yml]
   pull_request:
     paths: [docs/**, .github/workflows/docs.yml]
@@ -39,15 +39,15 @@ jobs:
       # (fails on dead links)
       - run: npm run build
       - uses: actions/configure-pages@v6
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/develop'
       - uses: actions/upload-pages-artifact@v5
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/develop'
         with:
           path: docs/.vitepress/dist
 
   deploy:
     name: Deploy the website
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/develop'
     needs: build
     runs-on: ubuntu-latest
     permissions:

@@ -5,6 +5,14 @@ description: Keep strangers out of your WebSocket tunnel with a shared secret, e
 
 # Protect the server
 
+<Unreleased since="0.5.0">
+
+The shared secret, and the protection of the bridge from other websites. Version
+0.4.0 ignores `CT_SECRET` and serves everyone, so restrict who can reach both
+ports, for example with a firewall.
+
+</Unreleased>
+
 ## Set a shared secret
 
 Without one, anyone who can reach the tunnel server can connect to any target

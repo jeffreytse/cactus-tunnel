@@ -74,8 +74,17 @@ npm install
 npm run dev
 ```
 
-It is deployed from `main`, so that it describes the version that people can
-install.
+It is deployed from `develop`, so that it shows what is coming. Mark what the
+released version doesn't have yet, with the version that will bring it. The mark
+disappears by itself after that release:
+
+```md
+<Unreleased since="0.5.0">
+
+The shared secret. Version 0.4.0 ignores it.
+
+</Unreleased>
+```
 
 ### Setup
 
@@ -87,9 +96,8 @@ These are needed once:
   the allowed actions unchecked: staging is always allowed, and a workflow that
   someone took over can't publish then. No token is stored in this repository.
 - **Website**: in the settings of the repository, choose GitHub Actions as the
-  source of GitHub Pages, and allow `main` to deploy to the `github-pages`
-  environment, as only the default branch can at first. Set the custom domain
-  to `cactus-tunnel.jeffreytse.net`, which needs a `CNAME` record that points
+  source of GitHub Pages, which lets the default branch deploy. Set the custom
+  domain to `cactus-tunnel.jeffreytse.net`, which needs a `CNAME` record that points
   to `jeffreytse.github.io`.
 - **Optional**: a `RELEASE_PLEASE_TOKEN` secret, holding a fine-grained token
   with read and write access to the contents, issues and pull requests of this

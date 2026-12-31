@@ -36,6 +36,12 @@ gets a WebSocket of its own, and at most 120 work at once.
 
 ## Speed
 
+<Unreleased since="0.5.0">
+
+These speeds. Version 0.4.0 is slower.
+
+</Unreleased>
+
 We measured bridge mode with Chrome and both ends of the tunnel on one Mac:
 
 | What | Result |

@@ -81,6 +81,8 @@ export default defineConfig({
   },
 
   themeConfig: {
+    // for Unreleased.vue
+    version: pkg.version,
     logo: { src: "/logo.svg", alt: "" },
 
     nav: [

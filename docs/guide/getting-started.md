@@ -34,6 +34,13 @@ cactus-tunnel server
 It listens on port 7800. Your browser has to reach that port, so open it in
 the firewall of the server, or choose another one with `--port`.
 
+<Unreleased since="0.5.0">
+
+The secret. Version 0.4.0 ignores it and serves everyone, so restrict who can
+reach its port, for example with a firewall.
+
+</Unreleased>
+
 ::: warning Don't skip the secret
 Without one, anyone who can reach the server can connect to any target through
 it. See [Protect the server](/how-to/security).
