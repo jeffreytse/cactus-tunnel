@@ -48,15 +48,20 @@ only when a maintainer decides to release:
    the commits since the last release, and its section of `CHANGELOG.md`. To
    choose the version yourself, add `-f version=1.0.0`.
 3. Merge that pull request. The workflow then creates the `vX.Y.Z` tag and
-   the GitHub release, tests and publishes the package to npm, and merges
+   the GitHub release, tests the package and stages it on npm, and merges
    `main` back into `develop`.
-4. Edit the GitHub release to polish the introduction and the highlights.
+4. Approve the staged version on [npmjs.com](https://www.npmjs.com/package/cactus-tunnel),
+   or with `npm stage list cactus-tunnel` and `npm stage approve <stage-id>`.
+   This asks for two-factor authentication. Nobody can install the version
+   before that, so do it soon after the GitHub release appears.
+5. Edit the GitHub release to polish the introduction and the highlights.
 
 Don't edit `CHANGELOG.md` or the version in `package.json` by hand:
 release-please would overwrite it.
 
-If publishing to npm fails, fix the cause and re-run the failed jobs of that
-workflow run. A version that npm already has is skipped.
+If staging on npm fails, fix the cause and re-run the failed jobs of that
+workflow run. A version that is already published is skipped. One that is
+already staged can't be staged again until it is rejected.
 
 ### Setup
 
@@ -64,8 +69,9 @@ These are needed once:
 
 - **npm**: in the [package's settings](https://www.npmjs.com/package/cactus-tunnel/access),
   add a GitHub Actions trusted publisher with the user `jeffreytse`, the
-  repository `cactus-tunnel` and the workflow `release-please.yml`, and allow
-  `npm publish`. No token is stored in this repository.
+  repository `cactus-tunnel` and the workflow `release-please.yml`. Leave
+  the allowed actions unchecked: staging is always allowed, and a workflow that
+  someone took over can't publish then. No token is stored in this repository.
 - **Optional**: a `RELEASE_PLEASE_TOKEN` secret, holding a fine-grained token
   with read and write access to the contents, issues and pull requests of this
   repository. With it CI runs on the release pull request. Without it the
