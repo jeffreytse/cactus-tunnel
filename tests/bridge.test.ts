@@ -81,6 +81,7 @@ describe("browser side of the bridge", () => {
     expect(fakeWindow.bridgeMeta).toEqual({
       status: "disconnected",
       statics: { send: 0, recv: 0 },
+      problem: "",
     });
 
     await waitFor(() => client.isBridgeOpened(), "bridge");

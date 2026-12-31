@@ -49,6 +49,7 @@ describe("command line options", () => {
       server: SERVER,
       target: TARGET,
       logger: { silent: true },
+      onProblem: expect.any(Function),
     });
     expect(autoOpenBridge).not.toHaveBeenCalled();
     expect(info).toHaveBeenCalledWith(
@@ -64,6 +65,19 @@ describe("command line options", () => {
         logger: { silent: false },
       })
     );
+  });
+
+  test("client prints why connections fail, once", () => {
+    const error = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    run("client", SERVER, TARGET);
+    run("client", SERVER, TARGET, "-v");
+    const [quiet, verbose] = Client.mock.calls.map(
+      ([options]) => options as { onProblem?: (message: string) => void }
+    );
+    quiet.onProblem?.("no way");
+    expect(error.mock.calls).toEqual([["cactus-tunnel: no way"]]);
+    expect(verbose.onProblem).toBeUndefined();
+    error.mockRestore();
   });
 
   test("bridge mode opens the browser at the bridge url", () => {

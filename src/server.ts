@@ -2,6 +2,7 @@ import { createConnection } from "net";
 import http from "http";
 import { Duplex } from "stream";
 import { challengeClient, checkSecret } from "./auth";
+import { REFUSED, TARGET_FAILED } from "./link-end";
 import { MuxSession } from "./mux";
 import {
   assignDeep,
@@ -75,7 +76,7 @@ class Server {
     if (secret === undefined || request === null) {
       const side = secret === undefined ? "server" : "client";
       this.logger.error(`refused ${remoteIP}: the ${side} has no secret!`);
-      ws.close(1008, `the ${side} has no secret`);
+      ws.close(REFUSED, `the ${side} has no secret`);
       return;
     }
 
@@ -84,20 +85,27 @@ class Server {
       if (!isTrusted) {
         this.logger.error(`refused ${remoteIP}: wrong secret!`);
         tunnel.on("error", () => undefined).resume();
-        ws.close(1008, "wrong secret");
+        ws.close(REFUSED, "wrong secret");
         return;
       }
       if (request === MUX_REQUEST) this.serveMux(tunnel);
-      else this.connectToTarget(tunnel, parseTarget(request));
+      else this.serveTarget(ws, tunnel, request);
     });
   };
 
   serveMux = (tunnel: Duplex) => {
     new MuxSession(tunnel, {
       onStream: (stream, target) =>
-        this.connectToTarget(stream, parseTarget(target)),
+        this.connectToTarget(stream, parseTarget(target), (reason) =>
+          stream.refuse(reason)
+        ),
     });
   };
+
+  serveTarget = (ws: WebSocket, tunnel: Duplex, target: string) =>
+    this.connectToTarget(tunnel, parseTarget(target), (reason) =>
+      ws.close(TARGET_FAILED, reason)
+    );
 
   /** Serve a client without asking for a secret. */
   serveOpenly = (ws: WebSocket, url: string) => {
@@ -106,18 +114,16 @@ class Server {
       return;
     }
 
-    const target = parseConnStr(url);
-    if (!target) {
-      this.logger.error("invalid tunnel info!");
-      ws.close();
-      return;
-    }
-    this.connectToTarget(createTunnelStream(ws), target);
+    this.connectToTarget(createTunnelStream(ws), parseConnStr(url), (reason) =>
+      ws.close(TARGET_FAILED, reason)
+    );
   };
 
   connectToTarget = (
     client: Duplex,
-    target?: { hostname: string; port: number }
+    target: { hostname: string; port: number } | undefined,
+    /** Tells the client why the target can't be reached */
+    refuse: (reason: string) => void
   ) => {
     client
       .on("error", (err: Error) => this.logger.error(err.message))
@@ -125,18 +131,25 @@ class Server {
 
     if (!target) {
       this.logger.error("invalid tunnel info!");
-      client.destroy();
+      client.resume();
+      refuse("not a valid <host>:<port>");
       return;
     }
 
     const { hostname, port } = target;
     this.logger.info(`connecting to remote target: ${hostname}:${port}`);
 
+    let isConnected = false;
     const remote = createConnection(port, hostname);
     remote.setNoDelay(true);
     remote.setKeepAlive(true, 30000);
     remote
-      .on("error", (err: Error) => this.logger.error(err.message))
+      .on("error", (err: NodeJS.ErrnoException) => {
+        this.logger.error(err.message || `${err.code}`);
+        // the code alone, as the message has the address behind a name
+        if (!isConnected) refuse(err.code || "failed");
+      })
+      .on("connect", () => (isConnected = true))
       .on("close", () => this.logger.info("remote connection closed!"));
 
     joinTunnel(client, remote);

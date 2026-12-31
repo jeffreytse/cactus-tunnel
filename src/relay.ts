@@ -1,3 +1,4 @@
+import { LinkEnd } from "./link-end";
 import { openSocketStream, SocketStream } from "./socket-stream";
 
 /** What to connect: the data tunnel of the client, and the tunnel server. */
@@ -5,11 +6,17 @@ export type RelayJob = { dataUrl: string; connStr: string };
 
 export type RelayStatics = { send: number; recv: number };
 
+export type RelayResult = {
+  /** The client never noticed, so it has to be tried again */
+  retry: boolean;
+  /** How the socket to the tunnel server ended */
+  end?: LinkEnd;
+};
+
 export type Relay = {
   /** Settles once connecting succeeded or failed */
   connected: Promise<void>;
-  /** Tells if the client never noticed, so that it has to be tried again */
-  done: Promise<{ retry: boolean }>;
+  done: Promise<RelayResult>;
 };
 
 const count = (statics: RelayStatics, name: keyof RelayStatics) =>
@@ -31,7 +38,7 @@ export const startRelay = (job: RelayJob, statics: RelayStatics): Relay => {
   };
   const streams = connect();
 
-  const run = async () => {
+  const run = async (): Promise<RelayResult> => {
     try {
       const [local, remote] = await streams;
       // Closing one direction closes the socket it writes to, which ends the
@@ -48,13 +55,15 @@ export const startRelay = (job: RelayJob, statics: RelayStatics): Relay => {
     } catch {
       // the client finds out below
     }
+    // (closing it below changes how it ended)
+    const end = server && { ...server.end };
     server?.close();
     // The client learns that the connection ended by this socket closing, so
     // let it open first if the tunnel server failed sooner.
     try {
       await client.opened;
       client.close();
-      return { retry: false };
+      return { retry: false, end };
     } catch {
       return { retry: true };
     }

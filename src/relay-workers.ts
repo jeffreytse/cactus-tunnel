@@ -1,11 +1,17 @@
-import { Relay, RelayJob, RelayStatics, startRelay } from "./relay";
+import {
+  Relay,
+  RelayJob,
+  RelayResult,
+  RelayStatics,
+  startRelay,
+} from "./relay";
 import { WorkerEvent, WorkerRequest } from "./relay-worker";
 
 const WORKERS = 4;
 
 type Handlers = {
   connected: () => void;
-  done: (result: { retry: boolean }) => void;
+  done: (result: RelayResult) => void;
 };
 
 /**
@@ -66,7 +72,7 @@ export class RelayWorkers {
     handlers?.connected();
     if (event.type === "done") {
       this.jobs.delete(event.id);
-      handlers?.done({ retry: event.retry });
+      handlers?.done({ retry: event.retry, end: event.end });
     }
   }
 

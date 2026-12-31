@@ -23,9 +23,9 @@ as that tab is open.
 
 ## Does it work behind a company proxy?
 
-The browser connects as it always does, with its own proxy settings. The proxy
-has to let WebSockets pass, which is more likely with a
-[`wss://` address](/how-to/security#encrypt-the-traffic).
+Yes, if the proxy lets WebSockets pass. The browser uses its own proxy settings
+in bridge mode. Put the server on port 443 with a `wss://` address, as shown in
+[Strict networks](/how-to/strict-networks).
 
 ## Does the tab have to stay in front?
 

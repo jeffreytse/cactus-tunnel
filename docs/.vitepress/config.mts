@@ -109,6 +109,7 @@ export default defineConfig({
         text: "How-to",
         items: [
           { text: "SSH through the browser", link: "/how-to/ssh" },
+          { text: "Strict networks", link: "/how-to/strict-networks" },
           { text: "Databases and APIs", link: "/how-to/databases-and-apis" },
           { text: "Protect the server", link: "/how-to/security" },
           { text: "Troubleshooting", link: "/how-to/troubleshooting" },

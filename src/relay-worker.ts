@@ -1,10 +1,10 @@
-import { RelayJob, RelayStatics, startRelay } from "./relay";
+import { RelayJob, RelayResult, RelayStatics, startRelay } from "./relay";
 
 export type WorkerRequest = RelayJob & { id: number };
 
 export type WorkerEvent =
   | { type: "connected"; id: number }
-  | { type: "done"; id: number; retry: boolean }
+  | ({ type: "done"; id: number } & RelayResult)
   /** What was relayed since the last time */
   | { type: "statics"; statics: RelayStatics }
   /** Every second, also while the page is hidden */
@@ -19,8 +19,7 @@ globalThis.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   const { id, ...job } = event.data;
   const relay = startRelay(job, statics);
   relay.connected.then(() => post({ type: "connected", id }));
-  const { retry } = await relay.done;
-  post({ type: "done", id, retry });
+  post({ type: "done", id, ...(await relay.done) });
 };
 
 setInterval(() => {

@@ -5,17 +5,35 @@ description: What to do when a Cactus Tunnel connection closes at once, the brid
 
 # Troubleshooting
 
-Start both the server and the client with `-v` first. They then print what
-happens, including why a connection was refused.
+The client prints why a connection fails, and the bridge page shows it too. For
+more detail, start both the server and the client with `-v`.
 
-## The connection closes at once
+<Unreleased since="0.5.0">
 
-- **The secrets differ, or only one side has one.** The server prints
-  `wrong secret!` or `has no secret!`. Set the same `CT_SECRET` on both.
-- **The target can't be reached.** The tunnel server connects to it, so the
-  target has to be reachable from there, not from your machine.
-- **The target is an IPv6 address.** That doesn't work yet. Use a name or an
-  IPv4 address.
+The messages below. With version 0.4.0, use `-v`.
+
+</Unreleased>
+
+## `can't reach the tunnel server`
+
+- **The server doesn't run**, or its firewall blocks the port.
+- **Your network blocks it.** Try [port 443 with `wss://`](/how-to/strict-networks).
+- **The certificate isn't trusted.** Open the address of the server in the same
+  browser, with `https://` instead of `wss://`, to see what is wrong with it.
+- **A proxy is in the way.** Direct mode doesn't use one, so add `-b`.
+
+## `refused by the tunnel server`
+
+The secrets differ, or only one side has one. Set the same `CT_SECRET` on both.
+If the server `did not ask for the secret`, it has version 0.4.0 or older. Update
+it.
+
+## `the tunnel server can't reach the target`
+
+The tunnel server connects to the target, so the target has to be reachable from
+there, not from your machine. An IPv6 address as the target doesn't work yet. Use
+a name or an IPv4 address. A server of version 0.4.0 or older doesn't send this
+message, and the connection just closes.
 
 ## The connection hangs in bridge mode
 

@@ -167,6 +167,18 @@ h1 {
   transition: var(--transition);
 }
 
+.tunnel-problem {
+  margin: 0;
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--amber);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.tunnel-problem::first-letter { text-transform: uppercase; }
+.tunnel-problem[hidden] { display: none; }
+
 .card-header {
   padding: 0.625rem 1.25rem;
   border-bottom: 1px solid var(--border);

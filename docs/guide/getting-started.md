@@ -34,6 +34,11 @@ cactus-tunnel server
 It listens on port 7800. Your browser has to reach that port, so open it in
 the firewall of the server, or choose another one with `--port`.
 
+::: tip Behind a company proxy or a strict firewall?
+They often block port 7800. Put the server on
+[port 443 with `wss://`](/how-to/strict-networks) instead.
+:::
+
 <Unreleased since="0.5.0">
 
 The secret. Version 0.4.0 ignores it and serves everyone, so restrict who can
