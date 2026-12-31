@@ -63,6 +63,20 @@ If staging on npm fails, fix the cause and re-run the failed jobs of that
 workflow run. A version that is already published is skipped. One that is
 already staged can't be staged again until it is rejected.
 
+### Website
+
+The website is made from the Markdown files in `docs/` by
+[VitePress](https://vitepress.dev). To see your changes:
+
+```shell
+cd docs
+npm install
+npm run dev
+```
+
+It is deployed from `main`, so that it describes the version that people can
+install.
+
 ### Setup
 
 These are needed once:
@@ -72,6 +86,11 @@ These are needed once:
   repository `cactus-tunnel` and the workflow `release-please.yml`. Leave
   the allowed actions unchecked: staging is always allowed, and a workflow that
   someone took over can't publish then. No token is stored in this repository.
+- **Website**: in the settings of the repository, choose GitHub Actions as the
+  source of GitHub Pages, and allow `main` to deploy to the `github-pages`
+  environment, as only the default branch can at first. Set the custom domain
+  to `cactus-tunnel.jeffreytse.net`, which needs a `CNAME` record that points
+  to `jeffreytse.github.io`.
 - **Optional**: a `RELEASE_PLEASE_TOKEN` secret, holding a fine-grained token
   with read and write access to the contents, issues and pull requests of this
   repository. With it CI runs on the release pull request. Without it the

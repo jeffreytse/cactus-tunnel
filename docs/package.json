@@ -1,0 +1,17 @@
+{
+  "name": "cactus-tunnel-website",
+  "private": true,
+  "description": "Website of cactus-tunnel, apart from the package as it needs another version of Vite.",
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev",
+    "build": "vitepress build",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "vitepress": "^1.6.4"
+  },
+  "overrides": {
+    "vite": "^6.4.6"
+  }
+}
