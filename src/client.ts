@@ -16,15 +16,17 @@ import {
   logger as coreLogger,
 } from "./core";
 import { answerChallenge, checkSecret } from "./auth";
-import { BridgeCtrlData } from "./bridge";
+import { BridgeCtrlData, BridgeReport, ServerInfo } from "./bridge";
+import { explainEnd, explainTarget, LinkEnd, toPrintable } from "./link-end";
 import { MuxPool } from "./mux-pool";
-import { isOwnPage } from "./origin";
+import { isOwnAddress, isOwnPage } from "./origin";
 import {
   sleep,
   assignDeep,
   formAuthConnStr,
   formConnStr,
   formMuxConnStr,
+  formTunnelUrl,
   fixAddress,
   MUX_REQUEST,
 } from "./utils";
@@ -41,8 +43,13 @@ type ClientOptions = {
   secret?: string;
   bridge?: HostAddressInfo;
   logger?: LoggerOptions;
+  /** Gets the reason when connections fail, in words for the user */
+  onProblem?: (message: string) => void;
   callback?: (server?: net.Server) => void;
 };
+
+// Connections often fail in quick succession, so don't repeat the reason
+const REPEAT_DELAY = 5 * 1000;
 
 type PendingTunnel = {
   connStr: string;
@@ -61,6 +68,8 @@ type ClientMeta = {
     pool: MuxPool | null;
   };
   mode: "direct" | "bridge";
+  /** Why connections fail, until one works again */
+  problem: { message: string; toldAt: number };
 };
 
 export interface IClient {
@@ -73,6 +82,7 @@ export interface IClient {
   createProxyServer(opt: TcpServerOptions): net.Server;
   ctrlHandler: WebSocketHandler;
   dataHandler: WebSocketHandler;
+  serverHandler: RequestHandler;
   pageHandler: RequestHandler;
   isBridgeOpened(): boolean;
   getBridgeUrl(): string;
@@ -112,6 +122,7 @@ class Client implements IClient {
       pool: null,
     },
     mode: "direct",
+    problem: { message: "", toldAt: 0 },
   };
 
   constructor(options: ClientOptions) {
@@ -147,7 +158,10 @@ class Client implements IClient {
         .on("close", () => this.logger.info("remote connection closed!"));
       // it can be gone by the time that the server knows the secret
       if (local.destroyed) remote.destroy();
-      else joinTunnel(remote, local);
+      else {
+        joinTunnel(remote, local);
+        remote.once("data", () => this.setProblem(""));
+      }
     };
     const attachTunnel = (tunnel: Duplex) =>
       this.unlock(tunnel, target, attach);
@@ -155,10 +169,18 @@ class Client implements IClient {
     const { pool } = this.meta.bridge;
     if (!pool) {
       const ws = new WebSocket(connStr, { perMessageDeflate: false });
-      ws.on("close", (code, reason) => {
-        if (code !== 1008) return;
-        this.logger.error(`refused by the tunnel server: ${reason}`);
-      });
+      const end = { opened: false, received: false, code: 0, reason: "" };
+      let error: string | undefined;
+      ws.on("open", () => (end.opened = true))
+        .on("error", (err: NodeJS.ErrnoException) => {
+          error = err.message || err.code;
+        })
+        .on("close", (code, reason) => {
+          // who hangs up first doesn't need a reason
+          if (local.destroyed) return;
+          this.handleEnd({ ...end, code, reason: `${reason}`, error });
+        })
+        .once("message", () => (end.received = true));
       attachTunnel(createTunnelStream(ws));
       return;
     }
@@ -166,7 +188,11 @@ class Client implements IClient {
     pool.acquire((session) => {
       if (local.destroyed) return;
       if (session) {
-        attach(session.open(target));
+        const stream = session.open(target);
+        stream.on("refused", (reason: string) =>
+          this.setProblem(explainTarget(target, reason))
+        );
+        attach(stream);
         return;
       }
       this.logger.info(
@@ -175,6 +201,38 @@ class Client implements IClient {
       const id = this.requestTunnel(connStr, attachTunnel);
       local.on("close", () => this.meta.bridge.pending.delete(id));
     });
+  };
+
+  handleEnd = (end: LinkEnd) => {
+    const problem = explainEnd(end, this.options);
+    if (problem) this.setProblem(problem);
+  };
+
+  /** Tell the user why connections fail, or that they work again. */
+  setProblem = (text: string) => {
+    const { problem } = this.meta;
+    const message = toPrintable(text);
+    if (!message && !problem.message) return;
+
+    const isRepeated =
+      message === problem.message &&
+      Date.now() - problem.toldAt < REPEAT_DELAY;
+    if (message && !isRepeated) {
+      problem.toldAt = Date.now();
+      this.logger.error(message);
+      this.options.onProblem?.(message);
+    }
+    if (message === problem.message) return;
+    problem.message = message;
+    if (this.meta.bridge.ctrl) this.sendProblem(this.meta.bridge.ctrl);
+  };
+
+  sendProblem = (ctrl: WebSocket) => {
+    const ctrlData: BridgeCtrlData = {
+      type: "problem",
+      data: this.meta.problem.message,
+    };
+    ctrl.send(JSON.stringify(ctrlData));
   };
 
   /**
@@ -218,7 +276,10 @@ class Client implements IClient {
       this.logger.info("waiting for the bridge...");
       return;
     }
-    const ctrlData: BridgeCtrlData = { type: "connect", data: { id, connStr } };
+    const ctrlData: BridgeCtrlData = {
+      type: "connect",
+      data: { id, query: connStr.slice(connStr.indexOf("?") + 1) },
+    };
     ctrl.send(JSON.stringify(ctrlData));
   };
 
@@ -295,7 +356,17 @@ class Client implements IClient {
       this.logger.info("bridge ctrl tunnel disconnected!");
     });
 
+    ws.on("message", (message) => {
+      try {
+        const { type, data }: BridgeReport = JSON.parse(message.toString());
+        if (type === "end") this.handleEnd(data);
+      } catch {
+        this.logger.error("unknown bridge message!");
+      }
+    });
+
     this.logger.info("bridge ctrl tunnel connected!");
+    if (this.meta.problem.message) this.sendProblem(ws);
     bridge.pending.forEach(({ connStr }, id) => this.sendRequest(id, connStr));
   };
 
@@ -314,6 +385,17 @@ class Client implements IClient {
     pending.delete(id);
     tunnel.attach(createTunnelStream(ws));
     this.logger.info("bridge data tunnel connected!");
+  };
+
+  /** Tells the page which tunnel server to connect. */
+  serverHandler: RequestHandler = (req, res) => {
+    if (!isOwnAddress(req, this.options.bridge?.hostname)) {
+      this.logger.error(`refused to answer ${req.headers.host}`);
+      res.sendStatus(403);
+      return;
+    }
+    const info: ServerInfo = { tunnelUrl: formTunnelUrl(this.options.server) };
+    res.set("Cache-Control", "no-store").json(info);
   };
 
   pageHandler: RequestHandler = (_, res) => {
@@ -358,6 +440,7 @@ class Client implements IClient {
     });
     app.ws("/ctrl", this.fromOwnPage(this.ctrlHandler));
     app.ws("/data", this.fromOwnPage(this.dataHandler));
+    app.get("/server", this.serverHandler);
     app.get("/", this.pageHandler);
     return app;
   };

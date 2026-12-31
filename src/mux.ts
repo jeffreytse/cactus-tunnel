@@ -14,7 +14,7 @@ enum Frame {
   Window,
   /** Nothing more is sent in a stream */
   End,
-  /** A stream is gone */
+  /** A stream is gone, with the reason as payload if the target failed */
   Reset,
   /** A stream used up its window, and has to wait */
   Blocked,
@@ -31,7 +31,7 @@ const MAX_WINDOW = 32 * 1024 * 1024;
 const PING_INTERVAL = 10 * 1000;
 const SILENCE_LIMIT = 30 * 1000;
 
-class MuxStream extends Duplex {
+export class MuxStream extends Duplex {
   /** Bytes this side may still send */
   credit = WINDOW;
   /** Bytes the peer may still send */
@@ -63,6 +63,12 @@ class MuxStream extends Duplex {
     if (this.incoming.length > 0 || this.window >= MAX_WINDOW) return;
     this.session.allow(this, this.window);
     this.window *= 2;
+  }
+
+  /** Tell the peer why there will be no stream. It emits "refused" there. */
+  refuse(reason: string) {
+    this.session.forget(this, false, reason);
+    this.destroy();
   }
 
   private deliver() {
@@ -112,7 +118,7 @@ export type MuxOptions = {
   /** Runs on the client once the server confirmed that it can multiplex */
   onReady?: () => void;
   /** Runs on the server for every stream that the client opens */
-  onStream?: (stream: Duplex, target: string) => void;
+  onStream?: (stream: MuxStream, target: string) => void;
   onClose?: () => void;
 };
 
@@ -185,10 +191,10 @@ export class MuxSession {
     this.send(Frame.Window, stream.id, payload);
   }
 
-  forget(stream: MuxStream, ended: boolean) {
+  forget(stream: MuxStream, ended: boolean, reason = "") {
     this.queue.delete(stream);
     if (this.streams.delete(stream.id) && !ended) {
-      this.send(Frame.Reset, stream.id);
+      this.send(Frame.Reset, stream.id, Buffer.from(reason));
     }
   }
 
@@ -308,6 +314,7 @@ export class MuxSession {
         break;
       case Frame.Reset:
         this.streams.delete(id);
+        if (payload.length > 0) stream.emit("refused", payload.toString());
         stream.destroy();
         break;
     }

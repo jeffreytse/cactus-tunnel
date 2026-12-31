@@ -1,3 +1,4 @@
+import { LinkEnd } from "./link-end";
 import { sleep } from "./utils";
 
 /** A WebSocket as a pair of streams. Runs in the browser. */
@@ -6,6 +7,8 @@ export type SocketStream = {
     readable: ReadableStream<ArrayBuffer>;
     writable: WritableStream<ArrayBuffer>;
   }>;
+  /** Complete once the socket closed */
+  end: LinkEnd;
   close: () => void;
 };
 
@@ -21,14 +24,18 @@ const MAX_BUFFERED = 4 * 1024 * 1024;
 export const openSocketStream = (url: string): SocketStream => {
   const ws = new WebSocket(url);
   ws.binaryType = "arraybuffer";
+  const end: LinkEnd = { opened: false, received: false, code: 0, reason: "" };
 
   const readable = new ReadableStream<ArrayBuffer>({
     start: (controller) => {
       let ended = false;
       ws.onmessage = (event) => {
+        end.received = true;
         if (!ended) controller.enqueue(event.data);
       };
-      ws.onclose = () => {
+      ws.onclose = (event) => {
+        end.code = event.code;
+        end.reason = event.reason;
         if (!ended) controller.close();
         ended = true;
       };
@@ -53,9 +60,13 @@ export const openSocketStream = (url: string): SocketStream => {
 
   return {
     opened: new Promise((resolve, reject) => {
-      ws.onopen = () => resolve({ readable, writable });
+      ws.onopen = () => {
+        end.opened = true;
+        resolve({ readable, writable });
+      };
       ws.onerror = () => reject(new Error("socket error"));
     }),
+    end,
     close: () => ws.close(),
   };
 };

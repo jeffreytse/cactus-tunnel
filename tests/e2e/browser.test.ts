@@ -16,6 +16,7 @@ import {
   bridgePort,
   clientPort,
   connect,
+  getFreePort,
   portOf,
   roundTrip,
   startClient,
@@ -24,6 +25,7 @@ import {
   stop,
   TcpTarget,
   waitFor,
+  waitForClose,
 } from "../helpers";
 
 jest.setTimeout(60000);
@@ -157,6 +159,26 @@ describe.each([
     }
   });
 
+  test("shows why connections fail, until one works", async () => {
+    const isHidden = () =>
+      page.$eval(".tunnel-problem", (el) => (el as HTMLElement).hidden);
+    expect(await isHidden()).toBe(true);
+    const { target: previous } = client.options;
+    client.options.target = `127.0.0.1:${await getFreePort()}`;
+    try {
+      await waitForClose(await connect(clientPort(client)));
+    } finally {
+      client.options.target = previous;
+    }
+    await waitFor(async () => !(await isHidden()), "the problem");
+    expect(await text(".tunnel-problem")).toMatch(/target.*ECONNREFUSED$/);
+
+    const socket = await connect(clientPort(client));
+    await roundTrip(socket, Buffer.from("hi"));
+    await waitFor(isHidden, "the problem to go away");
+    socket.destroy();
+  });
+
   test("reconnects after a page reload", async () => {
     const previous = client.meta.bridge.ctrl;
     await page.reload();
@@ -194,4 +216,35 @@ describe.each([
   test("raised no script errors", () => {
     expect(pageErrors).toEqual([]);
   });
+});
+
+test("the bridge page tells when the browser can't reach the server", async () => {
+  const problems: string[] = [];
+  const serverPort = await getFreePort();
+  const client = await new Promise<Client>((resolve) => {
+    const created: Client = new Client({
+      listen: { port: 0, hostname: "127.0.0.1" },
+      bridge: { port: 0, hostname: "127.0.0.1" },
+      server: `ws://127.0.0.1:${serverPort}`,
+      target: "127.0.0.1:1",
+      onProblem: (message) => problems.push(message),
+      callback: () => resolve(created),
+    });
+  });
+  const browser = await puppeteer.launch({
+    headless: true,
+    args: process.env.CI ? ["--no-sandbox", "--disable-setuid-sandbox"] : [],
+  });
+  try {
+    const page = await browser.newPage();
+    await page.goto(`http://127.0.0.1:${bridgePort(client)}`);
+    // it tries the server at once, so nobody has to connect first
+    await page.waitForSelector(".tunnel-problem:not([hidden])");
+    const shown = await page.$eval(".tunnel-problem", (el) => el.textContent);
+    expect(shown).toContain(`can't reach the tunnel server at ws://127.0.0.1`);
+    expect(problems).toEqual([shown]);
+  } finally {
+    await browser.close();
+    await stop(client);
+  }
 });

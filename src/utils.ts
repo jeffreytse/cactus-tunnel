@@ -17,7 +17,7 @@ export const fixAddress = (address: string) => {
   return address.replace("0.0.0.0", "127.0.0.1");
 }
 
-const formTunnelUrl = (server: string) => {
+export const formTunnelUrl = (server: string) => {
   server = fixAddress(server);
   server += server.slice(-1) === "/" ? "" : "/";
   return `${server}tunnel`;

@@ -19,9 +19,20 @@ const parseUrl = (url: string) => {
  * like a page from here. So the name has to be one that belongs to it.
  */
 export const isOwnPage = (req: IncomingMessage, ownName = ""): boolean => {
-  const { origin, host = "" } = req.headers;
-  if (origin === undefined) return true;
+  const { origin } = req.headers;
+  return origin === undefined || isOwnOrigin(req, origin, ownName);
+};
 
+/** The same for a plain request, where browsers tell the origin only at times. */
+export const isOwnAddress = (req: IncomingMessage, ownName = ""): boolean =>
+  isOwnOrigin(req, req.headers.origin ?? `http://${req.headers.host}`, ownName);
+
+const isOwnOrigin = (
+  req: IncomingMessage,
+  origin: string,
+  ownName: string
+): boolean => {
+  const { host = "" } = req.headers;
   const url = parseUrl(origin);
   if (!url || url.host !== parseUrl(`http://${host}`)?.host) return false;
 

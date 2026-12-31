@@ -15,6 +15,14 @@ const autoUpdatePageInfo = () => {
     }
   }, 500);
 
+  // tell why connections fail
+  const problemEl = document.querySelector<HTMLElement>(".tunnel-problem");
+  setInterval(() => {
+    if (!problemEl || problemEl.textContent === bridgeMeta.problem) return;
+    problemEl.textContent = bridgeMeta.problem;
+    problemEl.hidden = !bridgeMeta.problem;
+  }, 500);
+
   // update tunnel statics
   const sendEl = document.querySelector(".tunnel-send .value");
   const recvEl = document.querySelector(".tunnel-recv .value");

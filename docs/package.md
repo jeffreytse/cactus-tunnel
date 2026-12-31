@@ -45,6 +45,7 @@ The secret. Version 0.4.0 ignores `CT_SECRET` and doesn't know the option.
 | `bridge` | client | `port` and `hostname` of the bridge page. Enables bridge mode |
 | `secret` | both | [Shared secret](/how-to/security). Leave it out to serve everyone |
 | `logger` | both | `{ silent: false }` prints what happens |
+| `onProblem` | client | Gets a message that tells why connections fail |
 | `callback` | both | Runs once it listens |
 
 In bridge mode, `client.getBridgeUrl()` returns the address of the page, and

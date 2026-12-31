@@ -30,16 +30,15 @@ const startBridge = (
   serverPort: number,
   tamper = (query: string) => query
 ) => {
-  const connStrs: string[] = [];
+  const queries: string[] = [];
   const relayed: Buffer[] = [];
   const url = `ws://${HOST}:${bridgePort(client)}`;
   const ctrl = new WebSocket(`${url}/ctrl`);
   ctrl.on("message", (message) => {
-    const { id, connStr } = JSON.parse(message.toString()).data;
-    connStrs.push(connStr);
+    const { id, query: request } = JSON.parse(message.toString()).data;
+    queries.push(request);
     const local = new WebSocket(`${url}/data?id=${id}`);
-    // only ever the server of the test, wherever the message points to
-    const query = tamper(new URL(connStr).search);
+    const query = tamper(`?${request}`);
     const remote = new WebSocket(`ws://${HOST}:${serverPort}/tunnel${query}`);
     const join = (from: WebSocket, to: WebSocket) => {
       const early: Buffer[] = [];
@@ -58,7 +57,7 @@ const startBridge = (
     join(local, remote);
     join(remote, local);
   });
-  return { connStrs, relayed };
+  return { queries, relayed };
 };
 
 describe("shared secret", () => {
@@ -114,10 +113,8 @@ describe("shared secret", () => {
 
       if (!seen) return;
       // whoever relays never sees it
-      expect(seen.connStrs[0]).toBe(
-        formAuthConnStr(`ws://${HOST}:${serverPort}`, "mux")
-      );
-      expect(decodeURIComponent(seen.connStrs.join())).not.toContain(SECRET);
+      expect(seen.queries[0]).toBe("auth=mux");
+      expect(decodeURIComponent(seen.queries.join())).not.toContain(SECRET);
       expect(Buffer.concat(seen.relayed).includes(SECRET)).toBe(false);
     });
 

@@ -1,3 +1,4 @@
+import { LinkEnd } from "./link-end";
 import { RelayStatics } from "./relay";
 import { RelayWorkers } from "./relay-workers";
 import { fixAddress } from "./utils";
@@ -7,19 +8,30 @@ const logger = {
   error: (msg: string) => console.error(`[cactus-tunnel:bridge] ERROR ${msg}`),
 };
 
-/** Asks the bridge to connect the tunnel server to `/data?id=<id>`. */
-export type BridgeCtrlData = {
-  type: "connect";
-  data: ConnectRequest;
-};
+export type BridgeCtrlData =
+  /**
+   * Asks the bridge to connect the tunnel server to `/data?id=<id>`. It can't
+   * choose the server: the page asks for that itself.
+   */
+  | { type: "connect"; data: ConnectRequest }
+  /** Why connections fail, to show it. Empty once one works. */
+  | { type: "problem"; data: string };
 
-type ConnectRequest = { id: string; connStr: string };
+/** Tells the client how a connection to the tunnel server ended. */
+export type BridgeReport = { type: "end"; data: LinkEnd };
+
+type ConnectRequest = { id: string; query: string };
+
+/** What the page gets from `/server`. */
+export type ServerInfo = { tunnelUrl: string };
 
 type BridgeStatus = "disconnected" | "waiting" | "connected";
 
 type BridgeData = {
   status: BridgeStatus;
   statics: RelayStatics;
+  /** Why connections fail, if they do */
+  problem: string;
 };
 
 export type CustomWindow = typeof window & {
@@ -37,11 +49,15 @@ const RECONNECT_DELAY = 500;
 
 const bridge = {
   ctrl: null as WebSocket | null,
+  /** The tunnel server of the client */
+  tunnelUrl: "",
+  isAsking: false,
   triedAt: 0,
   /** Requests that wait for their turn */
   queue: [] as ConnectRequest[],
   connecting: 0,
   connections: 0,
+  problem: "",
   relays: new RelayWorkers(),
 };
 
@@ -52,22 +68,27 @@ const getStatus = (): BridgeStatus => {
 
 // Every request has its own pair of sockets, so that they can't mix
 const relay = async (clientUrl: string, request: ConnectRequest) => {
-  logger.info(`connecting to ${request.connStr}...`);
+  const connStr = `${bridge.tunnelUrl}?${request.query}`;
+  logger.info(`connecting to ${connStr}...`);
   bridge.connections++;
   bridge.connecting++;
   const { connected, done } = bridge.relays.start({
     dataUrl: `${clientUrl}/data?id=${request.id}`,
-    connStr: request.connStr,
+    connStr,
   });
 
   await connected;
   bridge.connecting--;
   startNext(clientUrl);
 
-  const { retry } = await done;
+  const { retry, end } = await done;
   bridge.connections--;
   startNext(clientUrl);
   logger.info("tunnel closed!");
+  if (end && !retry && bridge.ctrl?.readyState === WebSocket.OPEN) {
+    const report: BridgeReport = { type: "end", data: end };
+    bridge.ctrl.send(JSON.stringify(report));
+  }
   // The client still waits: try again, e.g. when other tabs use up the
   // sockets. A client that is gone also closes the ctrl tunnel.
   if (retry) setTimeout(() => enqueue(clientUrl, request), 500);
@@ -90,8 +111,27 @@ const enqueue = (clientUrl: string, request: ConnectRequest) => {
   startNext(clientUrl);
 };
 
-const connectToClient = (clientUrl: string) => {
+// Every time, as another client can be there after the page lost the last one
+const askForServer = async (clientUrl: string) => {
+  const url = `${clientUrl.replace(/^ws/, "http")}/server`;
+  const response = await fetch(url, { cache: "no-store" });
+  if (!response.ok) throw new Error(`the client answered ${response.status}`);
+  const { tunnelUrl }: ServerInfo = await response.json();
+  return tunnelUrl;
+};
+
+const connectToClient = async (clientUrl: string) => {
   logger.info(`connect to client...`);
+  bridge.isAsking = true;
+  try {
+    bridge.tunnelUrl = await askForServer(clientUrl);
+  } catch {
+    // tried again soon
+    logger.error("client can't be reached!");
+    return;
+  } finally {
+    bridge.isAsking = false;
+  }
   const ctrl = new WebSocket(`${clientUrl}/ctrl`);
   bridge.ctrl = ctrl;
   ctrl.onopen = () => logger.info("client ctrl tunnel connected!");
@@ -104,14 +144,15 @@ const connectToClient = (clientUrl: string) => {
     keepConnected(clientUrl);
   };
   ctrl.onmessage = (event) => {
-    const { type, data }: BridgeCtrlData = JSON.parse(event.data);
-    if (type !== "connect") return;
-    enqueue(clientUrl, data);
+    const message: BridgeCtrlData = JSON.parse(event.data);
+    if (message.type === "connect") enqueue(clientUrl, message.data);
+    if (message.type === "problem") bridge.problem = message.data;
   };
 };
 
 const keepConnected = (clientUrl: string) => {
-  if (bridge.ctrl || Date.now() - bridge.triedAt < RECONNECT_DELAY) return;
+  if (bridge.ctrl || bridge.isAsking) return;
+  if (Date.now() - bridge.triedAt < RECONNECT_DELAY) return;
   bridge.triedAt = Date.now();
   connectToClient(clientUrl);
 };
@@ -134,10 +175,12 @@ const updateBridgeMeta = () => {
   const bridgeMeta: BridgeData = {
     status: getStatus(),
     statics: { ...bridge.relays.statics },
+    problem: bridge.problem,
   };
   (window as CustomWindow).bridgeMeta = bridgeMeta;
   setInterval(() => {
     bridgeMeta.status = getStatus();
+    bridgeMeta.problem = bridge.problem;
     Object.assign(bridgeMeta.statics, bridge.relays.statics);
   }, 500);
 };

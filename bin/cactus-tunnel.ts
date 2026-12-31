@@ -84,6 +84,10 @@ program
       logger: {
         silent: options.verbose ? false : true,
       },
+      // (the verbose output has it already)
+      onProblem: options.verbose
+        ? undefined
+        : (message) => console.error(`${pkg.name}: ${message}`),
     });
     console.info(
       `client listening at: tcp://${options.hostname}:${options.port}`
