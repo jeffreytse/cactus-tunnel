@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 0 1320 600" role="img" aria-labelledby="title desc">
+  <title id="title">How Cactus Tunnel works</title>
+  <desc id="desc">Your app connects to the client over TCP. In bridge mode the client reaches the server under the firewall, through your browser. In direct mode it goes straight through the firewall, if that allows it. The server connects to the target over TCP.</desc>
+  <style>
+    text { font: 600 21px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; fill: #fff; }
+    .mode { font-size: 23px; font-weight: 700; }
+    .wall { font-size: 28px; }
+    .note { font-size: 18px; font-weight: 500; }
+    .soft { fill: #a9d3ea; }
+    .ink { fill: #0b2f47; }
+    .pipe, .shine, .flow { fill: none; }
+    .pipe { stroke: #47a583; }
+    .direct { stroke: #0f5f91; }
+    .shine { stroke: #7fd0b3; stroke-linecap: round; }
+    .flow { stroke: #52f0b0; stroke-linecap: round; stroke-dasharray: 1 37; animation: flow 1.2s linear infinite; }
+    .through { stroke: #1f9d6c; }
+    .straight { stroke: #fff3a3; }
+    .glow { fill: none; stroke: #52f0b0; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+    @keyframes flow { from { stroke-dashoffset: 38; } }
+    @media (prefers-reduced-motion: reduce) { .flow { animation: none; } }
+  </style>
+  <defs>
+    <clipPath id="frame"><rect x="-60" width="1320" height="600" rx="16"/></clipPath>
+    <pattern id="bricks" width="40" height="28" patternUnits="userSpaceOnUse">
+      <path fill="#e2553a" d="M0 0h40v28H0z"/>
+      <path stroke="#000" stroke-opacity=".2" d="M0 1.5h40M0 15.5h40M10 1.5v14M30 15.5v14" fill="none" stroke-width="3"/>
+    </pattern>
+    <g id="cactus">
+      <path fill="#85d153" d="M332 556V300A95 86 0 0 1 427 214.5H447A39 35.75 0 0 1 447 286H425A15 15 0 0 0 410 301V556Z"/>
+      <path fill="#98d964" d="M293 556V127A95 86 0 0 1 388 41H408A39 35.75 0 0 1 408 112.5H386A15 15 0 0 0 371 127.5V556Z"/>
+      <path fill="#52f0b0" d="M337.5 556V211A95 86 0 0 0 242.5 125H222A39 35.75 0 0 0 222 196.5H244A15 15 0 0 1 259.5 211.5V556Z"/>
+      <path fill="#85d153" d="M291.5 556V371A95 86 0 0 0 196.5 285H176A39 35.75 0 0 0 176 356.5H198A15 15 0 0 1 213 371.5V556Z"/>
+      <path fill="#98d964" d="M316 556V356A39.25 36 0 0 1 394.5 356V556ZM428.5 556V426A39.25 36 0 0 1 507 426V556Z"/>
+      <g fill="#2d8364"><ellipse cx="408.5" cy="77" rx="25" ry="23"/><ellipse cx="222" cy="161" rx="25" ry="23"/><ellipse cx="447.5" cy="250.5" rx="25" ry="23"/><ellipse cx="175.5" cy="321" rx="25" ry="23"/><ellipse cx="355.5" cy="356.5" rx="25" ry="23"/><ellipse cx="468" cy="425.5" rx="25" ry="23"/></g>
+    </g>
+  </defs>
+
+  <g clip-path="url(#frame)">
+    <path fill="#fddd02" d="M-60 0H1260V600H-60Z"/>
+    <circle fill="#fff3a3" cx="1010" cy="110" r="66"/>
+    <path fill="#fbc400" d="M-600 250C-400 170-250 215-60 235S240 130 420 205 700 250 860 190s330-30 480 30 300-20 460 10V320H-600Z"/>
+    <path fill="#f2a900" d="M-600 280C-380 235-160 275 40 262S330 225 560 268s420-20 640-8 360 10 600-5V320H-600Z"/>
+    <path fill="#0f4c73" d="M-60 300H1260V600H-60Z"/>
+    <path fill="#0b3a59" d="M-60 296H1260V312H-60Z"/>
+
+    <!-- TCP, on both ends -->
+    <path class="pipe" stroke-width="18" d="M90 300V350a30 30 0 0 0 30 30H270a30 30 0 0 0 30-30V300M900 300V350a30 30 0 0 0 30 30H1080a30 30 0 0 0 30-30V300"/>
+    <path class="flow" stroke-width="6" d="M90 300V350a30 30 0 0 0 30 30H270a30 30 0 0 0 30-30V300M900 300V350a30 30 0 0 0 30 30H1080a30 30 0 0 0 30-30V300"/>
+
+    <!-- bridge mode -->
+    <path class="pipe" stroke-width="42" d="M340 300V400a45 45 0 0 0 45 45H815a45 45 0 0 0 45-45V300"/>
+    <path class="shine" stroke-width="5" d="M329 300V400a56 56 0 0 0 56 56"/>
+    <path class="flow" stroke-width="13" d="M340 300V400a45 45 0 0 0 45 45H815a45 45 0 0 0 45-45V300"/>
+
+    <!-- the firewall, with a gate for direct mode -->
+    <path fill="url(#bricks)" d="M560 60h80v280h-80z"/>
+    <path fill="#000" fill-opacity=".13" d="M622 60h18v280h-18z"/>
+    <path fill="#0b3a59" d="M550 48h100v16H550z"/>
+    <path fill="#0b3a59" d="M552 240h96v52h-96z"/>
+    <path class="pipe direct" stroke-width="22" d="M390 266H810"/>
+    <path class="flow straight" stroke-width="8" d="M390 266H810"/>
+
+    <use href="#cactus" transform="translate(189 66.5) scale(.42)"/>
+    <use href="#cactus" transform="translate(1011 66.5) scale(-.42 .42)"/>
+
+    <g fill="#0b2f47"><rect x="32" y="212" width="116" height="78" rx="8"/><path fill="#0f5f91" d="M41 221h98v60H41z"/><path d="M12 290h156l8 12H4z"/><path class="glow" d="M53 238l12 9-12 9M72 258h22"/></g>
+    <g fill="#0b2f47"><rect x="1068" y="180" width="84" height="122" rx="8"/><path fill="#0f5f91" d="M1078 192h64v26h-64zM1078 226h64v26h-64zM1078 260h64v26h-64z"/><path class="glow" d="M1086 205h10M1086 239h10M1086 273h10"/></g>
+
+    <g><rect fill="#fff" x="497" y="372" width="206" height="146" rx="12"/><path fill="#cfe3ef" d="M497 402V384a12 12 0 0 1 12-12H691a12 12 0 0 1 12 12V402Z"/><g fill="#0f4c73"><circle cx="515" cy="387" r="5"/><circle cx="532" cy="387" r="5"/><circle cx="549" cy="387" r="5"/></g></g>
+    <path class="flow through" stroke-width="13" d="M505 445H695"/>
+
+    <g text-anchor="middle">
+      <text class="ink" x="600" y="496">Your browser</text>
+      <text class="wall" transform="translate(600 150) rotate(-90)" dominant-baseline="central">Firewall</text>
+      <text class="mode" x="600" y="555">Bridge mode</text>
+      <text class="note soft" x="600" y="580">when only the browser gets out</text>
+      <text class="mode ink" x="482" y="218">Direct mode</text>
+      <text class="note ink" x="482" y="242">if it is allowed</text>
+      <text class="note soft" x="195" y="414">TCP</text>
+      <text class="note soft" x="1005" y="414">TCP</text>
+      <text class="note soft" x="436" y="492">WebSocket</text>
+      <text class="note soft" x="764" y="492">WebSocket</text>
+    </g>
+    <text x="374" y="346">Client</text>
+    <text x="826" y="346" text-anchor="end">Server</text>
+    <text x="70" y="346" text-anchor="end">Your app</text>
+    <text x="1130" y="346">Target</text>
+  </g>
+</svg>
