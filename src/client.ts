@@ -16,16 +16,17 @@ import {
   logger as coreLogger,
 } from "./core";
 import { answerChallenge, checkSecret } from "./auth";
-import { BridgeCtrlData, BridgeReport } from "./bridge";
+import { BridgeCtrlData, BridgeReport, ServerInfo } from "./bridge";
 import { explainEnd, explainTarget, LinkEnd, toPrintable } from "./link-end";
 import { MuxPool } from "./mux-pool";
-import { isOwnPage } from "./origin";
+import { isOwnAddress, isOwnPage } from "./origin";
 import {
   sleep,
   assignDeep,
   formAuthConnStr,
   formConnStr,
   formMuxConnStr,
+  formTunnelUrl,
   fixAddress,
   MUX_REQUEST,
 } from "./utils";
@@ -81,6 +82,7 @@ export interface IClient {
   createProxyServer(opt: TcpServerOptions): net.Server;
   ctrlHandler: WebSocketHandler;
   dataHandler: WebSocketHandler;
+  serverHandler: RequestHandler;
   pageHandler: RequestHandler;
   isBridgeOpened(): boolean;
   getBridgeUrl(): string;
@@ -274,7 +276,10 @@ class Client implements IClient {
       this.logger.info("waiting for the bridge...");
       return;
     }
-    const ctrlData: BridgeCtrlData = { type: "connect", data: { id, connStr } };
+    const ctrlData: BridgeCtrlData = {
+      type: "connect",
+      data: { id, query: connStr.slice(connStr.indexOf("?") + 1) },
+    };
     ctrl.send(JSON.stringify(ctrlData));
   };
 
@@ -382,6 +387,17 @@ class Client implements IClient {
     this.logger.info("bridge data tunnel connected!");
   };
 
+  /** Tells the page which tunnel server to connect. */
+  serverHandler: RequestHandler = (req, res) => {
+    if (!isOwnAddress(req, this.options.bridge?.hostname)) {
+      this.logger.error(`refused to answer ${req.headers.host}`);
+      res.sendStatus(403);
+      return;
+    }
+    const info: ServerInfo = { tunnelUrl: formTunnelUrl(this.options.server) };
+    res.set("Cache-Control", "no-store").json(info);
+  };
+
   pageHandler: RequestHandler = (_, res) => {
     res.render("index");
   };
@@ -424,6 +440,7 @@ class Client implements IClient {
     });
     app.ws("/ctrl", this.fromOwnPage(this.ctrlHandler));
     app.ws("/data", this.fromOwnPage(this.dataHandler));
+    app.get("/server", this.serverHandler);
     app.get("/", this.pageHandler);
     return app;
   };

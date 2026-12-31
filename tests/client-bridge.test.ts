@@ -1,5 +1,6 @@
 // `jest` stays global here: only then is jest.mock hoisted above the imports
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
+import http from "http";
 import open from "open";
 import { Socket } from "net";
 import WebSocket from "ws";
@@ -48,7 +49,7 @@ describe("client side of the bridge", () => {
 
   /** Resolves with the data of the next connect request. */
   const nextRequest = (ctrl: WebSocket) =>
-    new Promise<{ id: string; connStr: string }>((resolve) =>
+    new Promise<{ id: string; query: string }>((resolve) =>
       ctrl.once("message", (message) => {
         const { type, data } = JSON.parse(message.toString());
         expect(type).toBe("connect");
@@ -70,8 +71,8 @@ describe("client side of the bridge", () => {
       origin,
     });
     sockets.push(ctrl);
-    const { id, connStr } = await nextRequest(ctrl);
-    expect(connStr).toBe("ws://127.0.0.1:1/tunnel?mux=1");
+    const { id, query } = await nextRequest(ctrl);
+    expect(query).toBe("mux=1");
     (await openWs(`/data?id=${id}`)).close();
     return ctrl;
   };
@@ -103,6 +104,32 @@ describe("client side of the bridge", () => {
     expect(client.isBridgeOpened()).toBe(true);
   });
 
+  test("tells only its own page which server to connect", async () => {
+    const ask = (host: string, origin?: string) =>
+      new Promise<{ status?: number; body: string }>((resolve, reject) => {
+        const headers = { host, ...(origin ? { origin } : {}) };
+        http
+          .get(
+            { host: "127.0.0.1", port: bridgePort(client), path: "/server", headers },
+            (res) => {
+              let body = "";
+              res.on("data", (data) => (body += data));
+              res.on("end", () => resolve({ status: res.statusCode, body }));
+            }
+          )
+          .on("error", reject);
+      });
+    const own = `127.0.0.1:${bridgePort(client)}`;
+    const answer = await ask(own);
+    expect(answer.status).toBe(200);
+    expect(JSON.parse(answer.body)).toEqual({
+      tunnelUrl: "ws://127.0.0.1:1/tunnel",
+    });
+    // a website whose name resolves to here, and another website
+    expect((await ask("evil.test")).status).toBe(403);
+    expect((await ask(own, "https://evil.test")).status).toBe(403);
+  });
+
   test("replaces the previous bridge when a new one arrives", async () => {
     const first = await openWs("/ctrl");
     const firstClosed = closed(first);
@@ -119,8 +146,8 @@ describe("client side of the bridge", () => {
     await waitFor(() => client.meta.clients.length === 1, "connection");
 
     const ctrl = await openCtrl();
-    const { id, connStr } = await nextRequest(ctrl);
-    expect(connStr).toBe("ws://127.0.0.1:1/tunnel?target=127.0.0.1%3A1");
+    const { id, query } = await nextRequest(ctrl);
+    expect(query).toBe("target=127.0.0.1%3A1");
 
     const data = new WebSocket(
       `ws://127.0.0.1:${bridgePort(client)}/data?id=${id}`

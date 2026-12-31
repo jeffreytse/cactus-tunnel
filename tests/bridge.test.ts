@@ -170,6 +170,8 @@ describe("browser side of the bridge", () => {
     // lose the links that are already open
     client.meta.bridge.pool?.close();
     client.options.server = "ws://127.0.0.1:1";
+    // the page asks for the server each time that it connects
+    client.meta.bridge.ctrl?.terminate();
     try {
       await waitForClose(await connect(clientPort(client)));
     } finally {
