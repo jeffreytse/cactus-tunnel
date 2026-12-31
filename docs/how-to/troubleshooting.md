@@ -20,7 +20,11 @@ The messages below. With version 0.4.0, use `-v`.
 - **Your network blocks it.** Try [port 443 with `wss://`](/how-to/strict-networks).
 - **The certificate isn't trusted.** Open the address of the server in the same
   browser, with `https://` instead of `wss://`, to see what is wrong with it.
-- **A proxy is in the way.** Direct mode doesn't use one, so add `-b`.
+- **A proxy is in the way.** In direct mode, set
+  [`HTTPS_PROXY`](/manual#proxy), or add `-b` to use the one of the browser.
+- **The proxy refused.** `407` means that it wants a password, or another one.
+  If it needs a Windows login, add `-b`. With `403`, it doesn't allow the address
+  or the port of the server.
 
 ## `refused by the tunnel server`
 

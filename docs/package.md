@@ -33,7 +33,7 @@ Call `client.close()` and `server.close()` to stop them.
 
 <Unreleased since="0.5.0">
 
-The secret. Version 0.4.0 ignores `CT_SECRET` and doesn't know the option.
+`secret` and `proxy`. Version 0.4.0 doesn't know them.
 
 </Unreleased>
 
@@ -44,6 +44,7 @@ The secret. Version 0.4.0 ignores `CT_SECRET` and doesn't know the option.
 | `target` | client | Host and port to connect to |
 | `bridge` | client | `port` and `hostname` of the bridge page. Enables bridge mode |
 | `secret` | both | [Shared secret](/how-to/security). Leave it out to serve everyone |
+| `proxy` | client | URL of an HTTP proxy for direct mode. The environment isn't used |
 | `logger` | both | `{ silent: false }` prints what happens |
 | `onProblem` | client | Gets a message that tells why connections fail |
 | `callback` | both | Runs once it listens |

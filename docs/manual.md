@@ -25,7 +25,8 @@ cactus-tunnel <command> [options]
 
 <Unreleased since="0.5.0">
 
-The secret. Version 0.4.0 ignores `CT_SECRET` and doesn't know the option.
+The secret and the proxy. Version 0.4.0 ignores `CT_SECRET` and the proxy
+variables, and doesn't know the options.
 
 </Unreleased>
 
@@ -53,6 +54,7 @@ cactus-tunnel client [options] <server> <target>
 | `-bp, --bridge-port <port>` | `7900` | `CT_BRIDGE_PORT` | Bridge web server listening port |
 | `-bh, --bridge-hostname <address>` | `0.0.0.0` | `CT_BRIDGE_HOSTNAME` | Bridge web server listening hostname |
 | `-s, --secret <secret>` | — | `CT_SECRET` | Secret of the tunnel server. Prefer the variable, as options show up in the list of processes |
+| `--proxy <url>` | — | `HTTPS_PROXY`, `HTTP_PROXY` | HTTP proxy for direct mode, see [Proxy](#proxy) |
 | `-v, --verbose` | `false` | — | Enable verbose logging |
 | `--help` | — | — | Show help |
 
@@ -71,6 +73,24 @@ cactus-tunnel client [options] <server> <target>
 ```
 
 Use `-b` to enable it.
+
+### Proxy
+
+Direct mode can reach the tunnel server through an HTTP proxy, such as
+`http://user:password@proxy.example.com:3128`. Encode special characters of the
+password, like `%40` for `@`. In bridge mode, the browser uses its own proxy
+settings.
+
+| Variable | Description |
+|----------|-------------|
+| `HTTPS_PROXY` | Proxy for a `wss://` server |
+| `HTTP_PROXY` | Proxy for a `ws://` server |
+| `ALL_PROXY` | Proxy if the one above isn't set |
+| `NO_PROXY` | Hosts to reach without a proxy, separated by commas. `example.com` includes its subdomains, and `*` is every host |
+
+Names in small letters work too. `--proxy` overrides all of them. Without it, a
+server on `localhost` is reached without a proxy. SOCKS proxies, and logins with
+NTLM or Kerberos, aren't supported.
 
 ---
 

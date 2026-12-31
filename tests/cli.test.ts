@@ -22,6 +22,7 @@ const TARGET = "ssh.test:22";
 
 describe("command line options", () => {
   const argv = process.argv;
+  const environment = process.env;
   let info: jest.SpiedFunction<typeof console.info>;
 
   const run = (...args: string[]) => {
@@ -33,11 +34,15 @@ describe("command line options", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    process.env = Object.fromEntries(
+      Object.entries(environment).filter(([name]) => !/_proxy$/i.test(name))
+    );
     info = jest.spyOn(console, "info").mockImplementation(() => undefined);
   });
 
   afterEach(() => {
     process.argv = argv;
+    process.env = environment;
     info.mockRestore();
   });
 
@@ -117,6 +122,21 @@ describe("command line options", () => {
       expect.objectContaining({ secret: "from env" }),
       expect.objectContaining({ secret: "from option" }),
     ]);
+  });
+
+  test("client takes the proxy from an option or the environment", () => {
+    process.env.HTTP_PROXY = "http://user:pass@env.test:3128";
+    run("client", SERVER, TARGET);
+    run("client", SERVER, TARGET, "--proxy", "option.test:8080");
+    // the browser uses its own
+    run("client", SERVER, TARGET, "-b", "-nb");
+    expect(
+      Client.mock.calls.map(([options]) => (options as { proxy: string }).proxy)
+    ).toEqual(["http://user:pass@env.test:3128", "option.test:8080", undefined]);
+    expect(info).toHaveBeenCalledWith("using the proxy: http://env.test:3128");
+    expect(info).toHaveBeenCalledWith(
+      "using the proxy: http://option.test:8080"
+    );
   });
 
   test("server uses defaults", () => {

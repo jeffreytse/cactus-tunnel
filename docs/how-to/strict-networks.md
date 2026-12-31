@@ -13,8 +13,8 @@ Check that you are allowed to tunnel out of a network before you do.
 
 <Unreleased since="0.5.0">
 
-The secret, and the messages that tell why a connection fails. Version 0.4.0
-ignores `CT_SECRET` and serves everyone.
+The secret, the proxy of direct mode, and the messages that tell why a connection
+fails. Version 0.4.0 ignores `CT_SECRET` and serves everyone.
 
 </Unreleased>
 
@@ -40,16 +40,31 @@ cactus-tunnel server -h 127.0.0.1
 ## 2. Connect with `wss://`
 
 On your own machine, use bridge mode. The browser then takes care of the proxy
-and its password. Direct mode doesn't use a proxy.
+and its password.
 
 ```shell
 export CT_SECRET=<your-secret>
 cactus-tunnel client -b wss://tunnel.example.com <ssh-server>:22
 ```
 
+Without a browser, direct mode works through an HTTP proxy with no password or a
+simple one. It doesn't know the Windows logins NTLM and Kerberos, so use bridge
+mode for those.
+
+```shell
+export CT_SECRET=<your-secret>
+export HTTPS_PROXY=http://<user>:<password>@<proxy>:<port>
+cactus-tunnel client wss://tunnel.example.com <ssh-server>:22
+```
+
+If the proxy decrypts the traffic, direct mode also has to trust its certificate:
+set `NODE_EXTRA_CA_CERTS` to the file with it. See the
+[command line reference](/manual#proxy) for the details.
+
 ## What gets through
 
-We tried these with Chrome and proxies of our own, not on every real network:
+We tried these in bridge mode with Chrome and proxies of our own, not on every
+real network:
 
 | The network | Works |
 | --- | --- |

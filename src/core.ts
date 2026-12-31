@@ -43,6 +43,15 @@ export type WebServer = express.Application & {
 export const createTunnelStream = (ws: WebSocket): Duplex =>
   createWebSocketStream(ws, { highWaterMark: 256 * 1024 });
 
+/** Keep a proxy or firewall from closing a connection that is silent. */
+export const keepAlive = (ws: WebSocket, interval = 10 * 1000) => {
+  const timer = setInterval(() => {
+    if (ws.readyState === WebSocket.OPEN) ws.ping();
+  }, interval);
+  timer.unref();
+  ws.on("close", () => clearInterval(timer));
+};
+
 /** Close a tunnel stream once the data already written to it is sent. */
 const closeTunnelStream = (stream: Duplex) => {
   // discard what still arrives, or the closing handshake is never read

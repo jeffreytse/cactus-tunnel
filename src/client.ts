@@ -9,6 +9,7 @@ import {
   createWebServer,
   HostAddressInfo,
   joinTunnel,
+  keepAlive,
   TcpServerOptions,
   WebServer,
   WebServerOptions,
@@ -20,6 +21,7 @@ import { BridgeCtrlData, BridgeReport, ServerInfo } from "./bridge";
 import { explainEnd, explainTarget, LinkEnd, toPrintable } from "./link-end";
 import { MuxPool } from "./mux-pool";
 import { isOwnAddress, isOwnPage } from "./origin";
+import { parseProxy, useProxy } from "./proxy";
 import {
   sleep,
   assignDeep,
@@ -42,6 +44,8 @@ type ClientOptions = {
   /** Has to be the one of the server, if that has one */
   secret?: string;
   bridge?: HostAddressInfo;
+  /** HTTP proxy to the server in direct mode. The browser has its own. */
+  proxy?: string;
   logger?: LoggerOptions;
   /** Gets the reason when connections fail, in words for the user */
   onProblem?: (message: string) => void;
@@ -168,12 +172,20 @@ class Client implements IClient {
 
     const { pool } = this.meta.bridge;
     if (!pool) {
-      const ws = new WebSocket(connStr, { perMessageDeflate: false });
+      const proxy = this.options.proxy
+        ? useProxy(this.options.proxy)
+        : undefined;
+      const ws = new WebSocket(connStr, {
+        perMessageDeflate: false,
+        agent: proxy?.agent,
+      });
+      keepAlive(ws);
       const end = { opened: false, received: false, code: 0, reason: "" };
       let error: string | undefined;
       ws.on("open", () => (end.opened = true))
         .on("error", (err: NodeJS.ErrnoException) => {
-          error = err.message || err.code;
+          error = err.message || err.code || "";
+          if (proxy) error = proxy.explain(error);
         })
         .on("close", (code, reason) => {
           // who hangs up first doesn't need a reason
@@ -466,6 +478,7 @@ class Client implements IClient {
 
   create = (opt: ClientOptions) => {
     checkSecret(opt.secret);
+    if (opt.proxy) parseProxy(opt.proxy);
     this.options = assignDeep(this.options, opt) as ClientOptions;
 
     if (this.options.logger?.level !== undefined) {

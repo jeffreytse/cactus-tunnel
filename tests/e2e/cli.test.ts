@@ -76,7 +76,26 @@ describe("command line", () => {
     expect(stdout).not.toContain("do-not-show");
   });
 
+  test("refuses a proxy that it can't use, without showing its password", () => {
+    const { status, stderr } = spawnSync(
+      process.execPath,
+      [CLI, "client", "wss://tunnel.test", "ssh.test:22"],
+      {
+        encoding: "utf8",
+        env: { PATH: process.env.PATH, ALL_PROXY: "socks5://me:pass@p.test" },
+      }
+    );
+    expect(status).toBe(1);
+    expect(stderr).toMatch(/socks5:\/\/ proxy is not supported/);
+    expect(stderr).not.toContain("pass@");
+  });
+
   test.each([
+    [
+      "a proxy in bridge mode",
+      ["client", "wss://tunnel.test", "ssh.test:22", "-b", "--proxy", "p.test"],
+      "--proxy is for direct mode",
+    ],
     ["a port that is not a number", ["server", "-p", "abc"], "Not a number."],
     ["a missing target", ["client", "ws://a"], "missing required argument"],
     ["an empty secret", ["server", "-s", ""], "It must not be empty."],
