@@ -3,6 +3,9 @@
 Thanks for helping! For how to install, build and test, see
 [Contributing in the README](README.md#-contributing).
 
+Please follow the [code of conduct](CODE_OF_CONDUCT.md), and report security
+problems [in private](SECURITY.md), not as an issue.
+
 ## Branches
 
 The project follows gitflow:

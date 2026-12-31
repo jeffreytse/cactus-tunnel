@@ -350,6 +350,8 @@ Issues and Pull Requests are greatly appreciated. If you've never contributed to
 You can start by [opening an issue](https://github.com/jeffreytse/cactus-tunnel/issues/new) describing the problem that you're looking to resolve and we'll go from there.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for branches, pull requests and releases.
+Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md). Report
+security problems [in private](SECURITY.md), not as an issue.
 
 The source files are under `src/`, `bin/`, `public/` and `tests/`. Install the
 dependencies, then run your changes from the built output:
