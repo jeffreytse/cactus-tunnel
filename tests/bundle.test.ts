@@ -52,6 +52,14 @@ describe("bridge page script", () => {
     }
   );
 
+  test.each(["https://192.168.1.5/", "https://192.168.1.5:8443/"])(
+    "connects back encrypted to the client behind %s",
+    (href) => {
+      load(href);
+      expect(createBridge).toHaveBeenCalledWith(`wss://${new URL(href).host}`);
+    }
+  );
+
   test("ignores addresses in the URL", () => {
     load("http://localhost:7900/?localUrl=evil.test:9000");
     expect(createBridge).toHaveBeenCalledWith("ws://localhost:7900");
