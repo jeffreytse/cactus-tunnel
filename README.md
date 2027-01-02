@@ -125,6 +125,13 @@ crucial support and say THANK YOU!
   <img src="docs/how-it-works.svg" alt="Your app connects to the client. In bridge mode the client reaches the server under the firewall, through your browser. In direct mode it goes straight through, if that is allowed. The server connects to the target." width="100%"/>
 </p>
 
+It works in both directions, as the browser only makes outgoing connections:
+
+| Goal | Inside the restricted network | Outside |
+| --- | --- | --- |
+| Reach external resources from inside | client and **browser** | tunnel server |
+| [Reach internal resources from outside](docs/how-to/internal-resources.md) | **browser** and tunnel server | client |
+
 There are two modes. The only difference is who connects to the tunnel server:
 
 | Mode | Path of your data |
@@ -153,6 +160,10 @@ npx cactus-tunnel help
 ```
 
 ## 📚 Usage
+
+These steps reach an external target from inside a restricted network. For the
+other direction, see
+[how to reach internal resources](docs/how-to/internal-resources.md).
 
 **1.** Start the tunnel server on a machine that can reach your target:
 
