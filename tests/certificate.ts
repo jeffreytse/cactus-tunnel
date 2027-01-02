@@ -1,0 +1,16 @@
+// Self-signed for 127.0.0.1 and localhost. Only for tests, so the key is no secret.
+export const key = `-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgV0XZ/CgLVa/F9zog
+6THtg2VOzvT0DxufcrHEddiGPzuhRANCAAQpYdqY2l2AsChEEbL1HvcAEKLbY8Ti
+a3MIcAull3yGSkGgkEnhhPsaPpqhlauXaILJWcMc8hwMunGELO7Nhhe/
+-----END PRIVATE KEY-----`;
+
+export const cert = `-----BEGIN CERTIFICATE-----
+MIIBPTCB5aADAgECAgkAsojGSx4i1+EwCgYIKoZIzj0EAwIwFDESMBAGA1UEAwwJ
+bG9jYWxob3N0MCAXDTI3MDEwMjA2MTkwOVoYDzIxMjYxMjA5MDYxOTA5WjAUMRIw
+EAYDVQQDDAlsb2NhbGhvc3QwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQpYdqY
+2l2AsChEEbL1HvcAEKLbY8Tia3MIcAull3yGSkGgkEnhhPsaPpqhlauXaILJWcMc
+8hwMunGELO7Nhhe/ox4wHDAaBgNVHREEEzARhwR/AAABgglsb2NhbGhvc3QwCgYI
+KoZIzj0EAwIDRwAwRAIgJvZabzXfxXozw2e3pm/4YebgRD5m9W3LPBBEnqtdAf8C
+IC6x174E8YZjcSBCHPet4rok1foahQR8gPYFJzXbTZp0
+-----END CERTIFICATE-----`;

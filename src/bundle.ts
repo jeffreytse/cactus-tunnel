@@ -99,7 +99,9 @@ const autoUpdatePageInfo = () => {
 const initBridge = () => {
   // only ever the client that served this page: an address from elsewhere, such
   // as the URL, would let a link hand over control of the bridge
-  createBridge(`ws://${window.location.host}`);
+  const { protocol, host } = window.location;
+  // a page served over https, by a proxy, may only open encrypted connections
+  createBridge(`${protocol === "https:" ? "wss" : "ws"}://${host}`);
 };
 
 initBridge();
