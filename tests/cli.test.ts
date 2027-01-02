@@ -129,6 +129,26 @@ describe("command line options", () => {
     ]);
   });
 
+  test("client takes the public origin from an option or CT_BRIDGE_ORIGIN", () => {
+    const expectOrigin = (origin?: string) =>
+      expect(Client).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          bridge: expect.objectContaining({ origin }),
+        })
+      );
+    const option = ["--bridge-origin", "https://option.test/"];
+    run("client", SERVER, TARGET, "-b", "-nb");
+    expectOrigin(undefined);
+    process.env.CT_BRIDGE_ORIGIN = "https://env.test";
+    run("client", SERVER, TARGET, "-b", "-nb");
+    expectOrigin("https://env.test");
+    run("client", SERVER, TARGET, "-b", "-nb", ...option);
+    expectOrigin("https://option.test");
+    expect(info).toHaveBeenCalledWith(
+      "bridge page served at: https://option.test"
+    );
+  });
+
   test("client takes the protocol from an option or CT_PROTOCOL", () => {
     process.env.CT_PROTOCOL = "http";
     run("client", SERVER, TARGET);

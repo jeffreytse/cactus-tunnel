@@ -24,6 +24,8 @@ import {
 
 jest.setTimeout(60000);
 
+const NAME = "tunnel.test";
+
 let target: TcpTarget;
 let server: Server;
 let client: Client;
@@ -54,7 +56,10 @@ beforeAll(async () => {
   browser = await puppeteer.launch({
     headless: true,
     acceptInsecureCerts: true,
-    args: process.env.CI ? ["--no-sandbox", "--disable-setuid-sandbox"] : [],
+    args: [
+      `--host-resolver-rules=MAP ${NAME} ${HOST}`,
+      ...(process.env.CI ? ["--no-sandbox", "--disable-setuid-sandbox"] : []),
+    ],
   });
 });
 
@@ -67,9 +72,16 @@ afterAll(async () => {
   await stop(server);
 });
 
-test("relays through a bridge page that is served over https", async () => {
+test.each([
+  ["an address", HOST],
+  ["the name of its public origin", NAME],
+])("relays through a page served over https under %s", async (_, name) => {
+  const url = `https://${name}:${portOf(proxy)}`;
+  Object.assign(client.options.bridge ?? {}, {
+    origin: name === NAME ? url : undefined,
+  });
   const page = await browser.newPage();
-  await page.goto(`https://${HOST}:${portOf(proxy)}`);
+  await page.goto(url);
   await waitFor(() => client.isBridgeOpened(), "bridge");
 
   const payload = randomBytes(1024 * 1024);
@@ -77,4 +89,16 @@ test("relays through a bridge page that is served over https", async () => {
   const echoed = await roundTrip(socket, payload);
   expect(echoed.equals(payload)).toBe(true);
   socket.destroy();
+  await page.close();
+  await waitFor(() => !client.isBridgeOpened(), "the bridge to close");
+});
+
+test("refuses a page under a name that it wasn't given", async () => {
+  Object.assign(client.options.bridge ?? {}, { origin: "https://other.test" });
+  const page = await browser.newPage();
+  const answer = page.waitForResponse((res) => res.url().endsWith("/server"));
+  await page.goto(`https://${NAME}:${portOf(proxy)}`);
+  expect((await answer).status()).toBe(403);
+  expect(client.isBridgeOpened()).toBe(false);
+  await page.close();
 });
