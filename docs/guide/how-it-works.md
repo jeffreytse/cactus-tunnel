@@ -18,12 +18,39 @@ The only difference is who connects to the tunnel server:
 | Bridge (`-b`) | your app → client → **browser** → tunnel server → target |
 | Direct | your app → client → tunnel server → target |
 
-Use **bridge mode** where only the browser gets out. The client serves a page
-on your own machine. That page opens one WebSocket to the client and one to the
-tunnel server, and passes the data between them.
+Use **bridge mode** where only the browser gets out. The client serves a page,
+which you open in that browser. That page opens one WebSocket to the client and
+one to the tunnel server, and passes the data between them.
 
 Use **direct mode** where the client can reach the server by itself. It is
 simpler, as no browser has to stay open.
+
+## Both directions
+
+The browser only makes outgoing connections, so it can stand between a client and
+a server on either side of a firewall. The browser always runs inside the
+restricted network. Where the other two run depends on what you want to reach.
+
+**External resources from inside.** The client runs next to the browser, and the
+server outside:
+
+```
+inside                    |  outside
+app → client → browser  --|->  server → external target
+```
+
+**Internal resources from outside.** The server runs inside, where it can reach
+the target, and the client outside. The browser opens the page of the client, and
+connects it to the server:
+
+```
+outside         |  inside
+app → client  <-|--  browser → server → internal target
+```
+
+The arrow at the firewall shows who opens the connection. Data flows both ways.
+See [how to get started](/guide/getting-started) with the first one, and
+[how to reach internal resources](/how-to/internal-resources) with the second.
 
 ## Many connections over a few links
 
