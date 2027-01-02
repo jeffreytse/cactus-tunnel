@@ -249,6 +249,7 @@ cactus-tunnel client [options] <server> <target>
 | `-nb, --no-browser` | off | Don't open the browser automatically |
 | `-bp, --bridge-port <port>` | `7900` | Bridge page listening port |
 | `-bh, --bridge-hostname <address>` | `127.0.0.1` | Bridge page listening hostname |
+| `--bridge-origin <url>` | none | Where a proxy serves the bridge page, e.g. `https://tunnel.example.com` |
 | `-s, --secret <secret>` | none | Secret of the tunnel server |
 | `--protocol <name>` | `auto` | `websocket`, `http`, or what works |
 | `--proxy <url>` | from the environment | HTTP proxy for direct mode |

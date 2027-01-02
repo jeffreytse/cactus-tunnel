@@ -76,3 +76,35 @@ Whoever reaches the port can then act as the bridge, and read what isn't
 encrypted. So restrict who can, for example with a firewall. Open the page by IP
 address, the name of the machine, or the name given with `-bh`. It can't connect
 under other names.
+
+### Encrypt the bridge page
+
+<Unreleased since="0.6.0">
+
+`--bridge-origin`, and bridge pages over HTTPS. They don't connect in version
+0.5.0.
+
+</Unreleased>
+
+If the page crosses a network that you don't trust, put a reverse proxy with TLS
+in front of it. Let only the address that the browser comes from through:
+
+```
+tunnel.example.com {
+	@denied not remote_ip <ip-of-the-browser>
+	abort @denied
+	reverse_proxy 127.0.0.1:7900
+}
+```
+
+Tell the client where the page is, and leave out `-bh`, so that nobody gets around
+the proxy:
+
+```shell
+cactus-tunnel client -b -nb --bridge-origin https://tunnel.example.com \
+  ws://<server>:7800 <target>:22
+```
+
+The bridge only accepts pages with exactly this address, and those of your own
+machine. Browsers block connections from an HTTPS page to a `ws://` server, so the
+server needs a `wss://` address too, unless it is on `localhost`.

@@ -55,6 +55,11 @@ import net from "net";
 import open from "open";
 import winston from "winston";
 
+type BridgeOptions = HostAddressInfo & {
+  /** Where a proxy serves the page, e.g. https://tunnel.example.com */
+  origin?: string;
+};
+
 type ClientOptions = {
   listen: HostAddressInfo;
   /** URL of the tunnel server, or several to try, separated by commas */
@@ -62,7 +67,7 @@ type ClientOptions = {
   target: string;
   /** Has to be the one of the server, if that has one */
   secret?: string;
-  bridge?: HostAddressInfo;
+  bridge?: BridgeOptions;
   /** HTTP proxy to a server in direct mode. The browser has its own. */
   proxy?: string | ((server: string) => string | undefined);
   /** How to connect the server. By default, it takes what works. */
@@ -516,7 +521,8 @@ class Client implements IClient {
   fromOwnPage =
     (handler: WebSocketHandler): WebSocketHandler =>
     (ws, req) => {
-      if (isOwnPage(req, this.options.bridge?.hostname)) {
+      const { hostname, origin } = this.options.bridge ?? {};
+      if (isOwnPage(req, hostname, origin)) {
         handler(ws, req);
         return;
       }
@@ -577,7 +583,8 @@ class Client implements IClient {
 
   /** Tells the page which tunnel servers to connect. */
   serverHandler: RequestHandler = (req, res) => {
-    if (!isOwnAddress(req, this.options.bridge?.hostname)) {
+    const { hostname, origin } = this.options.bridge ?? {};
+    if (!isOwnAddress(req, hostname, origin)) {
       this.logger.error(`refused to answer ${req.headers.host}`);
       res.sendStatus(403);
       return;

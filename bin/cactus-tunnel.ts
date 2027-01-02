@@ -3,6 +3,7 @@
 import commander from "commander";
 import cactusTunnel from "../src/";
 import config from "../src/config";
+import { parseOrigin } from "../src/origin";
 import { findProxy, nameProxy, parseProxy } from "../src/proxy";
 import { checkProtocol, ProtocolOption, PROTOCOLS } from "../src/protocol";
 import pkg from "../package.json";
@@ -35,6 +36,16 @@ const checkProxy = (value: string) => {
     throw new commander.InvalidArgumentError((err as Error).message);
   }
   return value;
+};
+
+const checkOrigin = (value: string) => {
+  const origin = parseOrigin(value);
+  if (!origin) {
+    throw new commander.InvalidArgumentError(
+      "It must be like https://tunnel.example.com, without a path."
+    );
+  }
+  return origin;
 };
 
 /** Direct mode uses the proxy of the option, or else of the environment. */
@@ -95,6 +106,12 @@ program
     "tunnel bridge listening hostname",
     config.bridge.hostname
   )
+  // the help shows default values, but not the one from the environment
+  .option(
+    "--bridge-origin <url>",
+    "where a proxy serves the bridge page, e.g. https://tunnel.example.com",
+    checkOrigin
+  )
   // the help shows default values, so don't pass the one from the environment
   .option(
     "-s, --secret <secret>",
@@ -128,6 +145,16 @@ program
     } catch (err) {
       program.error(`error: CT_PROTOCOL is wrong. ${(err as Error).message}`);
     }
+    let bridgeOrigin: string | undefined = options.bridgeOrigin;
+    if (options.bridgeMode && !bridgeOrigin && config.bridge.origin) {
+      try {
+        bridgeOrigin = checkOrigin(config.bridge.origin);
+      } catch (err) {
+        program.error(
+          `error: CT_BRIDGE_ORIGIN is wrong. ${(err as Error).message}`
+        );
+      }
+    }
     const client = new cactusTunnel.Client({
       listen: {
         port: options.port,
@@ -137,6 +164,7 @@ program
         ? {
             port: options.bridgePort,
             hostname: options.bridgeHostname,
+            origin: bridgeOrigin,
           }
         : undefined,
       server,
@@ -166,6 +194,7 @@ program
     if (options.bridgeMode) {
       const url = `http://${options.bridgeHostname}:${options.bridgePort}`;
       console.info(`bridge listening on: ${url}`);
+      if (bridgeOrigin) console.info(`bridge page served at: ${bridgeOrigin}`);
       if (options.browser) {
         client.autoOpenBridge(url);
       }

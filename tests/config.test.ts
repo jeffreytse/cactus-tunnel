@@ -33,13 +33,18 @@ describe("config", () => {
         CT_SERVER_HOSTNAME: "server.test",
         CT_BRIDGE_PORT: "3",
         CT_BRIDGE_HOSTNAME: "bridge.test",
+        CT_BRIDGE_ORIGIN: "https://tunnel.test",
       })
     ).toEqual({
       secret: "s3cret",
       protocol: "http",
       client: { port: 1, hostname: "client.test" },
       server: { port: 2, hostname: "server.test" },
-      bridge: { port: 3, hostname: "bridge.test" },
+      bridge: {
+        port: 3,
+        hostname: "bridge.test",
+        origin: "https://tunnel.test",
+      },
     });
   });
 });
